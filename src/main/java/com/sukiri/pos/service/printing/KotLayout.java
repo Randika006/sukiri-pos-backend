@@ -14,8 +14,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class KotLayout {
 
-	public static final String REPRINT = "REPRINT";
-
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
 	private final int width;
@@ -34,7 +32,7 @@ public class KotLayout {
 			ticket.centred("*** " + kot.getType() + " ***");
 		}
 		if (reprint) {
-			ticket.centred("*** " + REPRINT + " ***");
+			ticket.centred("*** " + PrintQueue.REPRINT + " ***");
 		}
 		ticket.rule('=')
 			.sides("KOT: %04d".formatted(kot.getId()), "Order: %06d".formatted(order.getId()))

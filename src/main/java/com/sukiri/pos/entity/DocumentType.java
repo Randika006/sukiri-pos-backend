@@ -2,6 +2,6 @@ package com.sukiri.pos.entity;
 
 public enum DocumentType {
 
-	KOT
+	KOT, SHIFT_REPORT
 
 }

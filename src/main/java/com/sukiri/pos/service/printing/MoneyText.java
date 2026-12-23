@@ -1,0 +1,20 @@
+package com.sukiri.pos.service.printing;
+
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
+
+final class MoneyText {
+
+	private MoneyText() {
+	}
+
+	/** 1200 as "Rs. 1,200.00", and -390 as "-Rs. 390.00" (CALC-04) */
+	static String format(BigDecimal amount) {
+		// DecimalFormat is not safe to share between threads.
+		DecimalFormat format = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT));
+		return (amount.signum() < 0 ? "-Rs. " : "Rs. ") + format.format(amount.abs());
+	}
+
+}

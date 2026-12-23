@@ -15,4 +15,7 @@ public interface PrintJobRepository extends JpaRepository<PrintJob, Long> {
 
 	PrintJob findFirstByKotIdOrderByIdDesc(Long kotId);
 
+	/** @return null until the shift is closed */
+	PrintJob findFirstByShiftIdOrderByIdDesc(Long shiftId);
+
 }
