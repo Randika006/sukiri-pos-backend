@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartException;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTests.SampleController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -92,6 +93,9 @@ class GlobalExceptionHandlerTests {
 		mvc.perform(get("/api/sample/fail/stale"))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("STALE_DATA"));
+		mvc.perform(get("/api/sample/fail/upload"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 		mvc.perform(get("/api/sample/fail/lock"))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"));
@@ -137,6 +141,7 @@ class GlobalExceptionHandlerTests {
 			throw switch (kind) {
 				case "missing" -> new NotFoundException("Customer");
 				case "stale" -> new ObjectOptimisticLockingFailureException("Customer", 1L);
+				case "upload" -> new MultipartException("secret");
 				case "lock" -> new CannotAcquireLockException("deadlock");
 				case "details" ->
 					new ApiException(ErrorCode.CONCURRENT_UPDATE, "Busy", Map.of("tills", List.of("Till 1")));

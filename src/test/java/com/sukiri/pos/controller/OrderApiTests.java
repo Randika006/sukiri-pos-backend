@@ -2,6 +2,7 @@ package com.sukiri.pos.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -19,6 +20,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Uses the starting settings. Each test is rolled back. */
 class OrderApiTests extends OrderApiTestBase {
@@ -77,6 +79,20 @@ class OrderApiTests extends OrderApiTestBase {
 		assertThat(changed.<String>read("$.serviceCharge")).isEqualTo("270.00");
 		assertThat(changed.<String>read("$.vat")).isEqualTo("534.60");
 		assertThat(create("DINE_IN", line(rice, 1)).<String>read("$.total")).isEqualTo("1500.00");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "+10000-01-01", "-9999-01-01", "1026-12-24", "2026-02-30", "24/12/2026" })
+	void refusesImpossibleDates(String date) throws Exception {
+		send(get(ORDERS).param("date", date), null).expect(400, "VALIDATION_FAILED");
+	}
+
+	/** 1.9 must not quietly become 1. */
+	@Test
+	void refusesPartOfAnItem() throws Exception {
+		send(post(ORDERS), Map.of("requestKey", UUID.randomUUID(), "orderType", "TAKEAWAY", "lines",
+				List.of(Map.of("itemId", kottu.getId(), "quantity", 1.9))))
+			.expect(400, "VALIDATION_FAILED");
 	}
 
 	@Test

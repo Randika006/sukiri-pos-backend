@@ -40,7 +40,7 @@ class ItemImageController {
 			.body(service.get(imageId));
 	}
 
-	@PutMapping("/items/{id}/image")
+	@PutMapping(path = "/items/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@PreAuthorize("hasRole('ADMIN')")
 	ItemResponse replace(@PathVariable Long id, @RequestParam MultipartFile image) throws IOException {
 		return service.replace(id, image.getBytes());
