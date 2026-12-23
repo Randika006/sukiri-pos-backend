@@ -34,3 +34,5 @@ build/
 
 ### Local settings and passwords ###
 .env
+.env.*
+!.env.example
