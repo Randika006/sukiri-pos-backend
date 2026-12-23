@@ -22,7 +22,7 @@ public record ShiftResponse(Long id, String userName, ShiftStatus status, boolea
 	/** @param difference above zero when there is too much cash, below when some is missing */
 	public record Result(BigDecimal cashSales, BigDecimal cashIn, BigDecimal cashOut, BigDecimal cashRefunds,
 			BigDecimal expectedCash, BigDecimal countedCash, BigDecimal difference, String differenceReason,
-			BigDecimal cardSales) {
+			BigDecimal cardSales, BigDecimal cardRefunds) {
 	}
 
 }

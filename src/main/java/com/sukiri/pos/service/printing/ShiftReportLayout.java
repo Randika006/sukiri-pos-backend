@@ -53,7 +53,9 @@ public class ShiftReportLayout {
 		if (shift.getDifferenceReason() != null) {
 			report.wrapped("  Reason: ", shift.getDifferenceReason());
 		}
-		report.rule('-').sides("Card sales (not in drawer)", MoneyText.format(cash.cardSales()));
+		report.rule('-')
+			.sides("Card sales (not in drawer)", MoneyText.format(cash.cardSales()))
+			.sides("Card refunds (not in drawer)", MoneyText.format(cash.cardRefunds().negate()));
 		if (!movements.isEmpty()) {
 			report.rule('-').wrapped("", "Cash in and out");
 			for (CashMovement movement : movements) {

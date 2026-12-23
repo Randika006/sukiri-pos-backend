@@ -21,7 +21,7 @@ public final class ShiftMapper {
 		ShiftResponse.Result result = shift.getStatus() == ShiftStatus.OPEN ? null
 				: new ShiftResponse.Result(cash.cashSales(), cash.cashIn(), cash.cashOut(), cash.cashRefunds(),
 						shift.getExpectedCash(), shift.getCountedCash(), shift.getDifference(),
-						shift.getDifferenceReason(), cash.cardSales());
+						shift.getDifferenceReason(), cash.cardSales(), cash.cardRefunds());
 		return new ShiftResponse(shift.getId(), shift.getUser().getFullName(), shift.getStatus(),
 				isOverdue(shift, today), shift.getOpeningFloat(), shift.getOpenedAt(),
 				movements.stream().map(ShiftMapper::toResponse).toList(), result,

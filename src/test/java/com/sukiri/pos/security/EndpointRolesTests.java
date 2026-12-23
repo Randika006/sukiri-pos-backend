@@ -49,7 +49,7 @@ class EndpointRolesTests {
 				"GET /api/print-jobs/{id}", "POST /api/shifts", "GET /api/shifts/current", "GET /api/shifts/{id}",
 				"POST /api/shifts/{id}/movements", "POST /api/shifts/{id}/close",
 				"POST /api/shifts/{id}/report/print", "GET /api/orders/{id}/bill",
-				"POST /api/orders/{id}/bill/print", "POST /api/orders/{id}/payment");
+				"POST /api/orders/{id}/bill/print", "POST /api/orders/{id}/payment", "POST /api/orders/{id}/void");
 	}
 
 	private static boolean isForAdmins(HandlerMethod method) {

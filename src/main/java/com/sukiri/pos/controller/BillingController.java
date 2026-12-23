@@ -1,9 +1,11 @@
 package com.sukiri.pos.controller;
 
+import com.sukiri.pos.dto.request.OrderVoidRequest;
 import com.sukiri.pos.dto.request.PaymentRequest;
 import com.sukiri.pos.dto.response.BillResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
 import com.sukiri.pos.service.BillingService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Open to all staff. Taking a payment also needs an open shift. */
+/** Open to all staff. Payments and voids also need an open shift, and a void needs an admin's approval. */
 @RestController
 @RequestMapping("/api/orders/{id}")
 class BillingController {
@@ -38,6 +40,12 @@ class BillingController {
 	@PostMapping("/payment")
 	OrderResponse pay(@PathVariable Long id, @Valid @RequestBody PaymentRequest request) {
 		return service.pay(id, request);
+	}
+
+	@PostMapping("/void")
+	OrderResponse voidOrder(@PathVariable Long id, @Valid @RequestBody OrderVoidRequest request,
+			HttpServletRequest http) {
+		return service.voidOrder(id, request, http.getRemoteAddr());
 	}
 
 }

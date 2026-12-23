@@ -2,9 +2,13 @@ package com.sukiri.pos.service.impl;
 
 import com.sukiri.pos.dto.mapper.BillMapper;
 import com.sukiri.pos.dto.mapper.OrderMapper;
+import com.sukiri.pos.dto.request.OrderVoidRequest;
 import com.sukiri.pos.dto.request.PaymentRequest;
 import com.sukiri.pos.dto.response.BillResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
+import com.sukiri.pos.entity.Approval;
+import com.sukiri.pos.entity.ApprovalAction;
+import com.sukiri.pos.entity.AuditAction;
 import com.sukiri.pos.entity.Bill;
 import com.sukiri.pos.entity.CashShift;
 import com.sukiri.pos.entity.DocumentType;
@@ -12,28 +16,32 @@ import com.sukiri.pos.entity.NumberCounter;
 import com.sukiri.pos.entity.Order;
 import com.sukiri.pos.entity.OrderLineStatus;
 import com.sukiri.pos.entity.OrderStatus;
+import com.sukiri.pos.entity.OrderVoid;
 import com.sukiri.pos.entity.Payment;
 import com.sukiri.pos.entity.PaymentMethod;
 import com.sukiri.pos.entity.PrintJob;
-import com.sukiri.pos.entity.ShiftStatus;
 import com.sukiri.pos.entity.User;
 import com.sukiri.pos.exceptions.ApiException;
 import com.sukiri.pos.exceptions.ErrorCode;
 import com.sukiri.pos.exceptions.InvalidFieldException;
 import com.sukiri.pos.exceptions.NotFoundException;
 import com.sukiri.pos.repo.BillRepository;
-import com.sukiri.pos.repo.CashShiftRepository;
 import com.sukiri.pos.repo.NumberCounterRepository;
 import com.sukiri.pos.repo.OrderRepository;
+import com.sukiri.pos.repo.OrderVoidRepository;
 import com.sukiri.pos.repo.PaymentRepository;
 import com.sukiri.pos.repo.PrintJobRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
+import com.sukiri.pos.service.ApprovalService;
+import com.sukiri.pos.service.ApprovalService.Approver;
+import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.BillingService;
 import com.sukiri.pos.service.SettingsService;
 import com.sukiri.pos.service.printing.BillHeading;
 import com.sukiri.pos.service.printing.BillLayout;
 import com.sukiri.pos.service.printing.PrintQueue;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,7 +62,15 @@ class BillingServiceImpl implements BillingService {
 
 	private final PaymentRepository payments;
 
-	private final CashShiftRepository shifts;
+	private final OrderVoidRepository voids;
+
+	private final ShiftDrawer drawer;
+
+	private final OrderPricing pricing;
+
+	private final ApprovalService approvals;
+
+	private final AuditService audit;
 
 	private final NumberCounterRepository counters;
 
@@ -71,13 +87,18 @@ class BillingServiceImpl implements BillingService {
 	private final Clock clock;
 
 	BillingServiceImpl(OrderRepository orders, LockedOrders locked, BillRepository bills, PaymentRepository payments,
-			CashShiftRepository shifts, NumberCounterRepository counters, PrintJobRepository printJobs,
-			PrintQueue printQueue, BillLayout layout, SettingsService settings, UserRepository users, Clock clock) {
+			OrderVoidRepository voids, ShiftDrawer drawer, OrderPricing pricing, ApprovalService approvals,
+			AuditService audit, NumberCounterRepository counters, PrintJobRepository printJobs, PrintQueue printQueue,
+			BillLayout layout, SettingsService settings, UserRepository users, Clock clock) {
 		this.orders = orders;
 		this.locked = locked;
 		this.bills = bills;
 		this.payments = payments;
-		this.shifts = shifts;
+		this.voids = voids;
+		this.drawer = drawer;
+		this.pricing = pricing;
+		this.approvals = approvals;
+		this.audit = audit;
 		this.counters = counters;
 		this.printJobs = printJobs;
 		this.printQueue = printQueue;
@@ -96,7 +117,7 @@ class BillingServiceImpl implements BillingService {
 		return bills.findByOrderId(orderId)
 			.map(bill -> BillMapper.toResponse(bill,
 					printJobs.findFirstByOrderIdAndDocumentTypeOrderByIdDesc(orderId, DocumentType.BILL),
-					payments.findByOrderId(orderId).orElse(null)));
+					payments.findByOrderId(orderId).orElse(null), voids.findByOrderId(orderId).orElse(null)));
 	}
 
 	@Override
@@ -110,7 +131,7 @@ class BillingServiceImpl implements BillingService {
 		}
 		Payment payment = payments.findByOrderId(orderId).orElse(null);
 		Bill bill = findOrCreate(order);
-		return BillMapper.toResponse(bill, print(bill, payment), payment);
+		return BillMapper.toResponse(bill, print(bill, payment), payment, voids.findByOrderId(orderId).orElse(null));
 	}
 
 	@Override
@@ -139,7 +160,7 @@ class BillingServiceImpl implements BillingService {
 				throw new InvalidFieldException("cashReceived", "This is less than the total.");
 			}
 		}
-		CashShift shift = openShift();
+		CashShift shift = drawer.lockOpenShift("take a payment");
 
 		order.pay(clock.instant(), LocalDate.now(clock));
 		orders.saveAndFlush(order);
@@ -148,6 +169,54 @@ class BillingServiceImpl implements BillingService {
 				: Payment.byCard(order, shift, request.cardReference(), request.requestKey(), currentUser()));
 		print(findOrCreate(order), payment);
 		return OrderMapper.toResponse(order);
+	}
+
+	@Override
+	public OrderResponse voidOrder(Long orderId, OrderVoidRequest request, String device) {
+		Approver approver = pricing.checkApproval(request.approval(), device);
+		Order order = locked.any(orderId);
+		if (order.getStatus() == OrderStatus.VOIDED) {
+			boolean repeated = voids.findByOrderId(orderId)
+				.filter(earlier -> earlier.getRequestKey().equals(request.requestKey()))
+				.isPresent();
+			if (repeated) {
+				return OrderMapper.toResponse(order);
+			}
+			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "This order was already voided.");
+		}
+		if (order.getStatus() != OrderStatus.PAID) {
+			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "Only a paid order can be voided.");
+		}
+		// Read the clock only now, because waiting for the lock may have taken it past midnight (VOID-04).
+		Instant now = clock.instant();
+		if (!LocalDate.ofInstant(now, clock.getZone()).equals(order.getBusinessDate())) {
+			throw new ApiException(ErrorCode.VOID_WINDOW_CLOSED,
+					"An order can be voided only on the day it was paid. That day is over, also for admins.");
+		}
+		if (approver == null) {
+			throw new ApiException(ErrorCode.APPROVAL_REQUIRED, "An admin must approve voiding a paid order.");
+		}
+		Payment payment = payments.findByOrderId(orderId).orElseThrow();
+		CashShift shift = drawer.lockOpenShift("void an order");
+		// The message must not say how much there should be (SHF-05).
+		if (payment.getMethod() == PaymentMethod.CASH && payment.getAmount().compareTo(drawer.of(shift).expected()) > 0) {
+			throw new ApiException(ErrorCode.NOT_ENOUGH_CASH,
+					"Your drawer should not hold enough cash for this refund. Record cash in first, or let the cashier who took the payment void it.");
+		}
+
+		Approval approval = approvals.record(ApprovalAction.VOID_ORDER, order, approver, request.reason());
+		order.markVoided();
+		orders.saveAndFlush(order);
+		OrderVoid voided = voids.saveAndFlush(
+				new OrderVoid(order, payment, shift, request.reason(), request.requestKey(), approval, currentUser(), now));
+		audit.record(AuditAction.ORDER_VOIDED, orderId, null, new VoidedOrder(voided.getRefundAmount(),
+				voided.getRefundMethod(), request.reason(), order.getNetSubtotal(), order.getFoodCost()));
+		return OrderMapper.toResponse(order);
+	}
+
+	/** What the audit log keeps for a voided order */
+	private record VoidedOrder(BigDecimal refundAmount, PaymentMethod refundMethod, String reason,
+			BigDecimal netSubtotal, BigDecimal foodCost) {
 	}
 
 	/** Everything must be with the kitchen before the customer is asked to pay (ORD-05). */
@@ -160,18 +229,6 @@ class BillingServiceImpl implements BillingService {
 			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS,
 					"Everything on this order was cancelled, so there is nothing to pay. Cancel the order.");
 		}
-	}
-
-	/** SHF-01 and SHF-08 */
-	private CashShift openShift() {
-		CashShift shift = shifts.findCurrentOfForUpdate(CurrentUser.get().id())
-			.filter(current -> current.getStatus() == ShiftStatus.OPEN)
-			.orElseThrow(() -> new ApiException(ErrorCode.NO_OPEN_SHIFT, "Open a shift before you take a payment."));
-		if (shift.getBusinessDate().isBefore(LocalDate.now(clock))) {
-			throw new ApiException(ErrorCode.NO_OPEN_SHIFT,
-					"Your shift is from an earlier day. Close it and open a new one before you take a payment.");
-		}
-		return shift;
 	}
 
 	private Bill findOrCreate(Order order) {
