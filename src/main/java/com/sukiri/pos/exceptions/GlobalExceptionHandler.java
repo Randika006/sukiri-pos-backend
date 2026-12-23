@@ -1,0 +1,114 @@
+package com.sukiri.pos.exceptions;
+
+import jakarta.validation.ConstraintViolationException;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/** Turns every exception into a problem response (RFC 9457) with a stable code. */
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	public record FieldError(String field, String message) {
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleApi(ApiException exception) {
+		ProblemDetail problem = problem(exception.getCode(), exception.getMessage());
+		exception.getDetails().forEach(problem::setProperty);
+		return respond(problem);
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleStale(OptimisticLockingFailureException exception) {
+		return respond(problem(ErrorCode.STALE_DATA,
+				"Someone else changed this record. Reload it and make your change again."));
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleLock(PessimisticLockingFailureException exception) {
+		log.warn("Lock timeout or deadlock: {}", exception.getMessage());
+		return respond(
+				problem(ErrorCode.CONCURRENT_UPDATE, "Another till is using the same record. Please try again."));
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleConstraint(ConstraintViolationException exception) {
+		return respond(validation(exception.getConstraintViolations()
+			.stream()
+			.map(violation -> new FieldError(violation.getPropertyPath().toString(), violation.getMessage()))
+			.toList()));
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleUnexpected(Exception exception) {
+		return respond(internal(exception));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return respond(validation(exception.getBindingResult()
+			.getFieldErrors()
+			.stream()
+			.map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
+			.toList()));
+	}
+
+	/** Errors raised by Spring itself, such as unreadable JSON or an unknown address. */
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		if (status.is5xxServerError()) {
+			return respond(internal(exception));
+		}
+		ProblemDetail problem = body instanceof ProblemDetail detail ? detail : ProblemDetail.forStatus(status);
+		ErrorCode code = switch (status.value()) {
+			case 400 -> ErrorCode.VALIDATION_FAILED;
+			case 404 -> ErrorCode.NOT_FOUND;
+			default -> ErrorCode.REQUEST_NOT_SUPPORTED;
+		};
+		problem.setProperty("code", code);
+		return super.handleExceptionInternal(exception, problem, headers, status, request);
+	}
+
+	private static ProblemDetail internal(Exception exception) {
+		String reference = UUID.randomUUID().toString();
+		log.error("Unexpected error, reference {}", reference, exception);
+		ProblemDetail problem = problem(ErrorCode.INTERNAL_ERROR,
+				"Something went wrong. If it happens again, report this reference number.");
+		problem.setProperty("reference", reference);
+		return problem;
+	}
+
+	private static ProblemDetail validation(List<FieldError> errors) {
+		ProblemDetail problem = problem(ErrorCode.VALIDATION_FAILED, "Some details are missing or not valid.");
+		problem.setProperty("errors", errors);
+		return problem;
+	}
+
+	private static ProblemDetail problem(ErrorCode code, String detail) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(code.status(), detail);
+		problem.setProperty("code", code);
+		return problem;
+	}
+
+	private static ResponseEntity<Object> respond(ProblemDetail problem) {
+		return ResponseEntity.status(problem.getStatus()).body(problem);
+	}
+
+}
