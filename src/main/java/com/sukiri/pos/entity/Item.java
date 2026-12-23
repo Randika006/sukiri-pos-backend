@@ -4,6 +4,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Entity
 public class Item extends EditableEntity {
@@ -20,6 +21,9 @@ public class Item extends EditableEntity {
 	private boolean available = true;
 
 	private boolean active = true;
+
+	/** Null when the item has no photo */
+	private UUID imageId;
 
 	public Category getCategory() {
 		return category;
@@ -67,6 +71,14 @@ public class Item extends EditableEntity {
 
 	public void setActive(boolean active) {
 		this.active = active;
+	}
+
+	public UUID getImageId() {
+		return imageId;
+	}
+
+	public void setImageId(UUID imageId) {
+		this.imageId = imageId;
 	}
 
 }
