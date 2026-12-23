@@ -20,7 +20,7 @@ public final class MenuMapper {
 	public static ItemResponse toResponse(Item item, boolean hasRecipe) {
 		return new ItemResponse(item.getId(), item.getName(), item.getCategory().getId(), item.getCategory().getName(),
 				item.getPrice(), item.getDescription(), item.isAvailable(), item.isActive(), hasRecipe,
-				item.getVersion());
+				item.getImageId(), item.getVersion());
 	}
 
 	public static RecipeResponse.Line toResponse(RecipeLine line) {

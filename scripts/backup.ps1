@@ -21,7 +21,7 @@ New-Item -ItemType Directory $work | Out-Null
 try {
     $dump = Join-Path $work 'database.sql'
     Invoke-Mysql (Find-MysqlTool 'mysqldump' $MysqlBin) $settings.FLYWAY_USER $settings.FLYWAY_PASSWORD $port @(
-        '--single-transaction', '--no-tablespaces', '--set-gtid-purged=OFF', '--default-character-set=utf8mb4',
+        '--single-transaction', '--no-tablespaces', '--set-gtid-purged=OFF', '--default-character-set=utf8mb4', '--hex-blob',
         "--result-file=$dump", $Database)
     # mysqldump ends a complete file with this line.
     if ((Get-Content $dump -Tail 1) -notlike '-- Dump completed*') { throw 'The backup is not complete.' }

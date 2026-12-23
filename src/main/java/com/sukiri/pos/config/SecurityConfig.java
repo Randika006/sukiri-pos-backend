@@ -50,6 +50,9 @@ public class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
 				.permitAll()
+				// Photos on the menu
+				.requestMatchers(HttpMethod.GET, "/api/item-images/*")
+				.permitAll()
 				.requestMatchers("/api/auth/**")
 				.authenticated()
 				// A user who must change their password has no role yet, so this keeps them out.
