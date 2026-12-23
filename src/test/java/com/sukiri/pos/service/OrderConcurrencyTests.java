@@ -7,17 +7,23 @@ import com.sukiri.pos.dto.request.KotSendRequest;
 import com.sukiri.pos.dto.request.OrderCancelRequest;
 import com.sukiri.pos.dto.request.OrderCreateRequest;
 import com.sukiri.pos.dto.request.OrderLineAddRequest;
+import com.sukiri.pos.dto.request.PaymentRequest;
+import com.sukiri.pos.dto.request.ShiftCloseRequest;
+import com.sukiri.pos.dto.request.ShiftOpenRequest;
 import com.sukiri.pos.dto.response.KotResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
+import com.sukiri.pos.dto.response.ShiftResponse;
 import com.sukiri.pos.entity.Category;
 import com.sukiri.pos.entity.Ingredient;
 import com.sukiri.pos.entity.Item;
 import com.sukiri.pos.entity.OrderStatus;
 import com.sukiri.pos.entity.OrderType;
+import com.sukiri.pos.entity.PaymentMethod;
 import com.sukiri.pos.entity.PrintJobStatus;
 import com.sukiri.pos.entity.Printer;
 import com.sukiri.pos.entity.RecipeLine;
 import com.sukiri.pos.entity.Role;
+import com.sukiri.pos.entity.ShiftStatus;
 import com.sukiri.pos.entity.Unit;
 import com.sukiri.pos.entity.User;
 import com.sukiri.pos.exceptions.InsufficientStockException;
@@ -100,6 +106,12 @@ class OrderConcurrencyTests {
 	private KotService kots;
 
 	@Autowired
+	private BillingService billing;
+
+	@Autowired
+	private ShiftService shifts;
+
+	@Autowired
 	private RecordingPrinter printer;
 
 	@Autowired
@@ -154,7 +166,9 @@ class OrderConcurrencyTests {
 
 	@AfterEach
 	void deactivate() {
-		kots.cancelOrder(orderId, new OrderCancelRequest("Test", null), "test");
+		if (orders.get(orderId).status() != OrderStatus.PAID) {
+			kots.cancelOrder(orderId, new OrderCancelRequest("Test", null), "test");
+		}
 		jdbc.update("UPDATE ingredient SET quantity = 0 WHERE id = ?", ingredient.getId());
 		jdbc.update("UPDATE item SET active = FALSE WHERE id = ?", item.getId());
 		jdbc.update("UPDATE category SET active = FALSE WHERE id = ?", item.getCategory().getId());
@@ -262,6 +276,22 @@ class OrderConcurrencyTests {
 		finally {
 			printer.off = false;
 		}
+	}
+
+	/** PAY-01, and bill numbers without gaps or repeats */
+	@Test
+	void anOrderIsPaidOnceWhenTillsPayTogether() throws Exception {
+		setStock(10);
+		kots.send(orderId, new KotSendRequest(UUID.randomUUID()));
+		Long shift = shifts.open(new ShiftOpenRequest(BigDecimal.ZERO)).id();
+		BigDecimal total = orders.get(orderId).total();
+		PaymentRequest request = new PaymentRequest(UUID.randomUUID(), PaymentMethod.CASH, total, total, null);
+		atTheSameTime(() -> billing.pay(orderId, request));
+
+		Long number = billing.ofOrder(orderId).orElseThrow().number();
+		await(() -> printer.printsOf("Bill: %06d".formatted(number)) == 1);
+		ShiftResponse closed = shifts.close(shift, new ShiftCloseRequest(total, null));
+		assertThat(closed.status()).isEqualTo(ShiftStatus.CLOSED);
 	}
 
 	private KotResponse printedTicket(PrintJobStatus expected) throws InterruptedException {

@@ -15,6 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -85,6 +86,11 @@ public class Order extends EditableEntity {
 
 	/** Rises whenever lines or discounts change, so a bill can tell that it is out of date */
 	private int revision;
+
+	private Instant paidAt;
+
+	/** The day of payment, which its revenue belongs to (PAY-05) */
+	private LocalDate businessDate;
 
 	private String cancelReason;
 
@@ -160,6 +166,12 @@ public class Order extends EditableEntity {
 		foodCost = linesWith(OrderLineStatus.SENT).stream()
 			.map(OrderLine::getFoodCost)
 			.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	public void pay(Instant at, LocalDate date) {
+		status = OrderStatus.PAID;
+		paidAt = at;
+		businessDate = date;
 	}
 
 	public void cancel(String reason, User by, Instant at) {
@@ -264,6 +276,18 @@ public class Order extends EditableEntity {
 
 	public BigDecimal getTotal() {
 		return total;
+	}
+
+	public int getRevision() {
+		return revision;
+	}
+
+	public Instant getPaidAt() {
+		return paidAt;
+	}
+
+	public LocalDate getBusinessDate() {
+		return businessDate;
 	}
 
 	public String getCancelReason() {

@@ -20,6 +20,18 @@ final class TicketText {
 		return add(" ".repeat(Math.max(0, (width - shown.length()) / 2)) + shown);
 	}
 
+	/** Breaks long text between words, with every line in the middle. */
+	TicketText centredWrapped(String line) {
+		String rest = printable(line).strip();
+		while (rest.length() > width) {
+			int space = rest.lastIndexOf(' ', width);
+			int end = space > 0 ? space : width;
+			centred(rest.substring(0, end));
+			rest = rest.substring(end).strip();
+		}
+		return centred(rest);
+	}
+
 	/** One text at each edge, or on two lines when both do not fit on one. */
 	TicketText sides(String left, String right) {
 		String start = printable(left);

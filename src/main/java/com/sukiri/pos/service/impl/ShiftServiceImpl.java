@@ -12,6 +12,7 @@ import com.sukiri.pos.dto.response.ShiftSummaryResponse;
 import com.sukiri.pos.entity.CashMovement;
 import com.sukiri.pos.entity.CashMovementType;
 import com.sukiri.pos.entity.CashShift;
+import com.sukiri.pos.entity.PaymentMethod;
 import com.sukiri.pos.entity.PrintJob;
 import com.sukiri.pos.entity.ShiftStatus;
 import com.sukiri.pos.entity.User;
@@ -21,6 +22,7 @@ import com.sukiri.pos.exceptions.InvalidFieldException;
 import com.sukiri.pos.exceptions.NotFoundException;
 import com.sukiri.pos.repo.CashMovementRepository;
 import com.sukiri.pos.repo.CashShiftRepository;
+import com.sukiri.pos.repo.PaymentRepository;
 import com.sukiri.pos.repo.PrintJobRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
@@ -44,6 +46,8 @@ class ShiftServiceImpl implements ShiftService {
 
 	private final CashMovementRepository movements;
 
+	private final PaymentRepository payments;
+
 	private final PrintJobRepository printJobs;
 
 	private final PrintQueue printQueue;
@@ -54,10 +58,11 @@ class ShiftServiceImpl implements ShiftService {
 
 	private final Clock clock;
 
-	ShiftServiceImpl(CashShiftRepository shifts, CashMovementRepository movements, PrintJobRepository printJobs,
-			PrintQueue printQueue, ShiftReportLayout layout, UserRepository users, Clock clock) {
+	ShiftServiceImpl(CashShiftRepository shifts, CashMovementRepository movements, PaymentRepository payments,
+			PrintJobRepository printJobs, PrintQueue printQueue, ShiftReportLayout layout, UserRepository users, Clock clock) {
 		this.shifts = shifts;
 		this.movements = movements;
+		this.payments = payments;
 		this.printJobs = printJobs;
 		this.printQueue = printQueue;
 		this.layout = layout;
@@ -170,12 +175,14 @@ class ShiftServiceImpl implements ShiftService {
 				clock.instant()));
 	}
 
-	/** Sales and refunds are zero until billing records payments. */
+	/** Refunds are zero until orders can be voided. */
 	private DrawerCash cashOf(CashShift shift) {
 		BigDecimal none = new BigDecimal("0.00");
-		return new DrawerCash(shift.getOpeningFloat(), none,
+		return new DrawerCash(shift.getOpeningFloat(),
+				payments.total(shift.getId(), PaymentMethod.CASH).setScale(2),
 				movements.total(shift.getId(), CashMovementType.IN).setScale(2),
-				movements.total(shift.getId(), CashMovementType.OUT).setScale(2), none, none);
+				movements.total(shift.getId(), CashMovementType.OUT).setScale(2), none,
+				payments.total(shift.getId(), PaymentMethod.CARD).setScale(2));
 	}
 
 	private CashShift lock(Long id) {

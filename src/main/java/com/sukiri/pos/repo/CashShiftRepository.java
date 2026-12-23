@@ -21,6 +21,11 @@ public interface CashShiftRepository extends JpaRepository<CashShift, Long> {
 	@Query("select s from CashShift s where s.user.id = :userId and s.closedAt is null")
 	Optional<CashShift> findCurrentOf(Long userId);
 
+	/** Locks it, so that it cannot be counted while a payment is being added. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select s from CashShift s where s.user.id = :userId and s.closedAt is null")
+	Optional<CashShift> findCurrentOfForUpdate(Long userId);
+
 	/** Shifts not closed yet come first, then the newest. */
 	@EntityGraph(attributePaths = "user")
 	@Query("select s from CashShift s order by case when s.closedAt is null then 0 else 1 end, s.id desc")

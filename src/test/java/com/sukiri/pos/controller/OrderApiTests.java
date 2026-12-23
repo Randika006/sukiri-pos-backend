@@ -278,7 +278,7 @@ class OrderApiTests extends OrderApiTestBase {
 			Reply linked = send(patch(order.path()), Map.of("tableRef", "7", "customerId", nimal.getId())).expect(200);
 			assertThat(linked.<String>read("$.customer.name")).isEqualTo("Nimal");
 		}
-		jdbc.update("UPDATE orders SET status = 'PAID' WHERE id = ?", paid.<Integer>read("$.id"));
+		jdbc.update("UPDATE orders SET status = 'PAID', paid_at = NOW(), business_date = NOW() WHERE id = ?", paid.<Integer>read("$.id"));
 
 		Reply history = read("/api/customers/" + nimal.getId() + "/orders").expect(200);
 		assertThat(history.<String>read("$.totalSpent")).isEqualTo(paid.<String>read("$.total"));
