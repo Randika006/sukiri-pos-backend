@@ -40,7 +40,11 @@ class EndpointRolesTests {
 				"POST /api/auth/logout", "GET /api/auth/me", "POST /api/auth/change-password", "GET /api/categories",
 				"GET /api/categories/{id}", "GET /api/items", "GET /api/items/{id}", "GET /api/reports/low-stock",
 				"GET /api/settings", "GET /api/customers", "POST /api/customers", "GET /api/customers/{id}",
-				"PUT /api/customers/{id}");
+				"PUT /api/customers/{id}", "GET /api/customers/{id}/orders", "GET /api/orders", "POST /api/orders",
+				"GET /api/orders/{id}", "PATCH /api/orders/{id}", "POST /api/orders/{id}/lines",
+				"PUT /api/orders/{id}/lines/{lineId}", "DELETE /api/orders/{id}/lines/{lineId}",
+				"PUT /api/orders/{id}/discount", "PUT /api/orders/{id}/lines/{lineId}/discount",
+				"POST /api/orders/{id}/cancel");
 	}
 
 	private static boolean isForAdmins(HandlerMethod method) {
