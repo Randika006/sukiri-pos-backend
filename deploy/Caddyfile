@@ -1,0 +1,24 @@
+# Serves the built frontend and passes /api to the backend, so tills use one HTTPS address.
+# Set SITE_ADDRESS, such as pos.home.arpa, and FRONTEND_DIR, the folder with the built frontend.
+{$SITE_ADDRESS} {
+	# Certificates from Caddy itself. Install its root certificate on each till.
+	tls internal
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle {
+		root * {$FRONTEND_DIR}
+		try_files {path} /index.html
+		file_server
+	}
+}
