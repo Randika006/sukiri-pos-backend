@@ -280,7 +280,10 @@ class KotServiceImpl implements KotService {
 	@Override
 	@Transactional(readOnly = true)
 	public PrintJobResponse printJob(Long id) {
-		return KotMapper.toResponse(printJobs.findById(id).orElseThrow(() -> new NotFoundException("Print")));
+		CurrentUser user = CurrentUser.get();
+		return KotMapper.toResponse(printJobs.findById(id)
+			.filter(job -> job.isOpenTo(user.id(), user.isAdmin()))
+			.orElseThrow(() -> new NotFoundException("Print")));
 	}
 
 	private Kot issue(Order order, KotType type, UUID requestKey, List<OrderLine> lines, Instant at) {
