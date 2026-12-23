@@ -41,7 +41,7 @@ class EndpointRolesTests {
 				"GET /api/categories/{id}", "GET /api/items", "GET /api/items/{id}", "GET /api/reports/low-stock",
 				"GET /api/settings", "GET /api/customers", "POST /api/customers", "GET /api/customers/{id}",
 				"PUT /api/customers/{id}", "GET /api/customers/{id}/orders", "GET /api/orders", "POST /api/orders",
-				"GET /api/orders/{id}", "PATCH /api/orders/{id}", "POST /api/orders/{id}/lines",
+				"GET /api/orders/{id}", "GET /api/orders/by-key/{requestKey}", "PATCH /api/orders/{id}", "POST /api/orders/{id}/lines",
 				"PUT /api/orders/{id}/lines/{lineId}", "DELETE /api/orders/{id}/lines/{lineId}",
 				"PUT /api/orders/{id}/discount", "PUT /api/orders/{id}/lines/{lineId}/discount",
 				"POST /api/orders/{id}/cancel", "POST /api/orders/{id}/kots", "GET /api/orders/{id}/kots",

@@ -15,6 +15,7 @@ import com.sukiri.pos.service.OrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +46,14 @@ class OrderController {
 	@GetMapping("/{id}")
 	OrderResponse get(@PathVariable Long id) {
 		return service.get(id);
+	}
+
+	/** Without content when no order was saved with this key */
+	@GetMapping("/by-key/{requestKey}")
+	ResponseEntity<OrderResponse> byKey(@PathVariable UUID requestKey) {
+		return service.findByRequestKey(requestKey)
+			.map(ResponseEntity::ok)
+			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
 	@PostMapping
