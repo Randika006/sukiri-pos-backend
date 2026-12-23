@@ -53,8 +53,11 @@ class ItemServiceImpl implements ItemService {
 	@Transactional(readOnly = true)
 	public PageResponse<ItemResponse> search(String search, Long categoryId, boolean includeInactive, Pageable page) {
 		Page<Item> found = items.search(search.strip(), categoryId, includeInactive, page);
-		Set<Long> withRecipe = recipeLines.findItemIdsWithRecipe(found.map(Item::getId).getContent());
-		return PageResponse.of(found, item -> MenuMapper.toResponse(item, withRecipe.contains(item.getId())));
+		List<Long> ids = found.map(Item::getId).getContent();
+		Set<Long> withRecipe = recipeLines.findItemIdsWithRecipe(ids);
+		Set<Long> outOfStock = recipeLines.findItemIdsOutOfStock(ids);
+		return PageResponse.of(found, item -> MenuMapper.toResponse(item, withRecipe.contains(item.getId()),
+				!outOfStock.contains(item.getId())));
 	}
 
 	@Override
@@ -127,7 +130,9 @@ class ItemServiceImpl implements ItemService {
 	}
 
 	private ItemResponse toResponse(Item item) {
-		return MenuMapper.toResponse(item, !recipeLines.findItemIdsWithRecipe(List.of(item.getId())).isEmpty());
+		List<Long> id = List.of(item.getId());
+		return MenuMapper.toResponse(item, !recipeLines.findItemIdsWithRecipe(id).isEmpty(),
+				recipeLines.findItemIdsOutOfStock(id).isEmpty());
 	}
 
 }

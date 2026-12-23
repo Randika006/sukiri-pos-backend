@@ -31,6 +31,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -252,6 +254,38 @@ class AuthAndUsersApiTests {
 		login(cashier.getUsername(), PASSWORD, "10.0.0.3").expect(200);
 	}
 
+	/** MySQL treats these names as equal, so each would otherwise have its own five attempts. */
+	@Test
+	void lookAlikeUsernamesDoNotGiveMoreAttempts() throws Exception {
+		String name = cashier.getUsername();
+		for (String username : List.of(name, name.toUpperCase(), name, name.toUpperCase(), name)) {
+			login(username, "wrong", "10.0.0.8").expect(401, "BAD_CREDENTIALS");
+		}
+		login(name.toUpperCase(), PASSWORD, "10.0.0.8").expect(429, "TOO_MANY_ATTEMPTS");
+		for (String lookAlike : List.of(name.replace("Nimal", "Nímal"), name.replace("Nimal", "\uFF2Eimal"),
+				name.replace("Nimal", "N\u0131mal"), name.replace("Nimal", "Ni\u200Dmal"))) {
+			login(lookAlike, PASSWORD, "10.0.0.8").expect(401, "BAD_CREDENTIALS");
+		}
+	}
+
+	@Test
+	void lookAlikeUsernamesCannotApprove() {
+		SecurityContextHolder.getContext().setAuthentication(CurrentUser.authenticationOf(cashier));
+
+		assertRefused(new ApprovalRequest(admin.getUsername().replace("Admin", "Ádmin"), PASSWORD),
+				ErrorCode.APPROVAL_REJECTED);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "\"0\"", "\"\"" })
+	void aRoleMustBeNamed(String role) throws Exception {
+		send(json(post("/api/users"),
+				"{\"username\":\"%s\",\"fullName\":\"X\",\"role\":%s,\"password\":\"%s\"}"
+					.formatted("new." + UUID.randomUUID(), role, PASSWORD)),
+				login(admin).token())
+			.expect(400, "VALIDATION_FAILED");
+	}
+
 	@Test
 	void requiresALogin() throws Exception {
 		read("/api/items", null).expect(401, "NOT_AUTHENTICATED");
@@ -384,6 +418,20 @@ class AuthAndUsersApiTests {
 			assertThat(refused.<String>read("$.errors[0].field")).isEqualTo("username");
 		}
 		read("/api/users/0", token).expect(404, "NOT_FOUND");
+	}
+
+	/** It is on every ticket and bill, and printers show other letters as "?" (SET-03). */
+	@Test
+	void aStaffNameCanBePrinted() throws Exception {
+		String token = login(admin).token();
+		Reply added = send(json(post("/api/users"),
+				"{\"username\":\"new.%s\",\"fullName\":\"නිමල්\",\"role\":\"CASHIER\",\"password\":\"%s\"}"
+					.formatted(UUID.randomUUID(), PASSWORD)),
+				token)
+			.expect(400, "VALIDATION_FAILED");
+		assertThat(added.<String>read("$.errors[0].field")).isEqualTo("fullName");
+		cashier.setFullName("José");
+		update(cashier, Role.CASHIER, true, cashier.getVersion(), token).expect(400, "VALIDATION_FAILED");
 	}
 
 	@Test

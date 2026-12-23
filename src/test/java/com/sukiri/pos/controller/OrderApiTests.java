@@ -2,6 +2,7 @@ package com.sukiri.pos.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -19,6 +20,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Uses the starting settings. Each test is rolled back. */
 class OrderApiTests extends OrderApiTestBase {
@@ -77,6 +79,20 @@ class OrderApiTests extends OrderApiTestBase {
 		assertThat(changed.<String>read("$.serviceCharge")).isEqualTo("270.00");
 		assertThat(changed.<String>read("$.vat")).isEqualTo("534.60");
 		assertThat(create("DINE_IN", line(rice, 1)).<String>read("$.total")).isEqualTo("1500.00");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "+10000-01-01", "-9999-01-01", "1026-12-24", "2026-02-30", "24/12/2026" })
+	void refusesImpossibleDates(String date) throws Exception {
+		send(get(ORDERS).param("date", date), null).expect(400, "VALIDATION_FAILED");
+	}
+
+	/** 1.9 must not quietly become 1. */
+	@Test
+	void refusesPartOfAnItem() throws Exception {
+		send(post(ORDERS), Map.of("requestKey", UUID.randomUUID(), "orderType", "TAKEAWAY", "lines",
+				List.of(Map.of("itemId", kottu.getId(), "quantity", 1.9))))
+			.expect(400, "VALIDATION_FAILED");
 	}
 
 	@Test
@@ -153,6 +169,36 @@ class OrderApiTests extends OrderApiTestBase {
 		// Making it smaller needs no approval, but making it larger again does.
 		send(put(path), discount("PERCENT", "12", null, null)).expect(200);
 		send(put(path), discount("PERCENT", "15", "Again", null)).expect(403, "APPROVAL_REQUIRED");
+	}
+
+	/** Lowering an approved discount needs no approval, but it must still show who allowed so much and why (DIS-08). */
+	@Test
+	void aLowerDiscountAboveTheLimitKeepsItsApproval() throws Exception {
+		Reply order = specOrder();
+		for (String path : List.of(order.path() + "/discount", order.linePath(0) + "/discount")) {
+			String discount = path.contains("/lines/") ? "$.lines[0].discount" : "$.discount";
+			send(put(path), discount("PERCENT", "50", "Owner's guest", PASSWORD)).expect(200);
+
+			Reply lower = send(put(path), discount("PERCENT", "45", null, null)).expect(200);
+			assertThat(lower.<String>read(discount + ".value")).isEqualTo("45.00");
+			assertThat(lower.<String>read(discount + ".reason")).isEqualTo("Owner's guest");
+			assertThat(lower.<String>read(discount + ".approvedBy")).isEqualTo("Test Admin");
+			Reply reworded = send(put(path), discount("PERCENT", "40", "Guest of the owner", null)).expect(200);
+			assertThat(reworded.<String>read(discount + ".reason")).isEqualTo("Guest of the owner");
+			assertThat(reworded.<String>read(discount + ".approvedBy")).isEqualTo("Test Admin");
+
+			// Within the limit it is the cashier's own discount.
+			Reply small = send(put(path), discount("PERCENT", "5", null, null)).expect(200);
+			assertThat(small.<Object>read(discount + ".reason")).isNull();
+			assertThat(small.<Object>read(discount + ".approvedBy")).isNull();
+			send(put(path), Map.of()).expect(200);
+		}
+	}
+
+	@Test
+	void showsAmountsInMessagesAsEverywhereElse() throws Exception {
+		Reply refused = send(put(specOrder().path() + "/discount"), discount("AMOUNT", "4000", null, null)).expect(400);
+		assertThat(refused.<String>read("$.errors[0].message")).endsWith("Rs. 3,900.00.");
 	}
 
 	@Test

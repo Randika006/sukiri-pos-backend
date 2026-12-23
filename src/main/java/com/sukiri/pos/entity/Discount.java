@@ -45,6 +45,14 @@ public class Discount {
 		this.givenBy = givenBy;
 	}
 
+	/** For a smaller discount that is still above the limit: it was allowed by the approval of the earlier one. */
+	public void keepApprovalOf(Discount earlier) {
+		approval = earlier.approval;
+		if (reason == null) {
+			reason = earlier.reason;
+		}
+	}
+
 	public DiscountType getType() {
 		return type;
 	}

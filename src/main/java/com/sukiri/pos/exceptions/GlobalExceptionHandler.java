@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Turns every exception into a problem response (RFC 9457) with a stable code. */
@@ -81,6 +82,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			.stream()
 			.map(violation -> new FieldError(violation.getPropertyPath().toString(), violation.getMessage()))
 			.toList()));
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleUpload(MultipartException exception) {
+		return respond(problem(ErrorCode.VALIDATION_FAILED, "The file did not arrive complete. Please try again."));
 	}
 
 	@ExceptionHandler

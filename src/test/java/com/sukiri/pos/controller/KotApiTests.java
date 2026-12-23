@@ -1,6 +1,7 @@
 package com.sukiri.pos.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -104,6 +105,37 @@ class KotApiTests extends OrderApiTestBase {
 			assertThat(movement.get("reason"))
 				.isEqualTo("Order %06d, ticket %04d".formatted(order.<Integer>read("$.id"), number));
 		});
+	}
+
+	/** The kitchen would not know where to bring the food (ORD-10). */
+	@Test
+	void aSentOrderKeepsATable() throws Exception {
+		Reply order = sendToKitchen(create("DINE_IN", line(kottu, 1)).expect(201)).expect(200);
+
+		Reply refused = send(patch(order.path()), Map.of("tableRef", " ")).expect(400, "VALIDATION_FAILED");
+		assertThat(refused.<String>read("$.errors[0].field")).isEqualTo("tableRef");
+		assertThat(read(order.path()).<String>read("$.tableRef")).isEqualTo("5");
+		assertThat(send(patch(order.path()), Map.of("tableRef", "6")).expect(200).<String>read("$.tableRef"))
+			.isEqualTo("6");
+
+		Reply draft = create("DINE_IN", line(kottu, 1)).expect(201);
+		send(patch(draft.path()), Map.of()).expect(200);
+		Reply takeaway = sendToKitchen(create("TAKEAWAY", line(kottu, 1)).expect(201)).expect(200);
+		send(patch(takeaway.path()), Map.of()).expect(200);
+	}
+
+	/** The kottu needs 2 eggs, and there are 10. */
+	@Test
+	void theMenuShowsWhatCannotBeMadeAnyMore() throws Exception {
+		String item = "/api/items/" + kottu.getId();
+		sendToKitchen(create("DINE_IN", line(kottu, 4)).expect(201)).expect(200);
+		assertThat(read(item).<Boolean>read("$.inStock")).isTrue();
+
+		setStock(egg, "1.999", "50");
+		assertThat(read(item).<Boolean>read("$.inStock")).isFalse();
+		Reply menu = send(get("/api/items").param("search", unique.strip()), null).expect(200);
+		assertThat(menu.<List<String>>read("$.content[?(@.inStock == false)].name"))
+			.containsExactly("Chicken Kottu" + unique);
 	}
 
 	/** Acceptance scenario 8 */

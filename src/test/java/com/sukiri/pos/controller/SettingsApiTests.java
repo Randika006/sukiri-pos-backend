@@ -247,7 +247,7 @@ class SettingsApiTests {
 		assertThat(send(admin, get(recipe)).<String>read("$.revenue")).isEqualTo("1298.00");
 	}
 
-	/** STK-11 */
+	/** Acceptance scenario 25 (STK-11) */
 	@Test
 	void supplierVatIsACostWhenNotVatRegistered() throws Exception {
 		assertThat(deliver(ingredient()).<Boolean>read("$.delivery.vatReclaimable")).isTrue();

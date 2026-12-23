@@ -61,7 +61,12 @@ public class AttemptLimiter {
 	}
 
 	private static Key key(String username, String device) {
-		return new Key(username.toLowerCase(Locale.ROOT), device);
+		return new Key(normalise(username), device);
+	}
+
+	/** Usernames that are equal after this are the same user, and share their attempts. */
+	static String normalise(String username) {
+		return username.toLowerCase(Locale.ROOT);
 	}
 
 }

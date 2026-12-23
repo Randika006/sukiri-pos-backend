@@ -6,7 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 /** Page numbers start at 0. */
-public record PageRequestParams(@Min(0) Integer page, @Min(1) @Max(100) Integer size) {
+public record PageRequestParams(@Min(0) @Max(100_000) Integer page, @Min(1) @Max(100) Integer size) {
 
 	public PageRequestParams {
 		page = page == null ? 0 : page;

@@ -298,7 +298,8 @@ class ReportApiTests extends OrderApiTestBase {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "revenue?period=DAY&date=2031-03-06", "revenue?period=YEAR&date=" + TODAY,
-			"revenue?period=DAY", "day-end?date=2031-03-06", "day-end?date=today", "day-end" })
+			"revenue?period=DAY", "day-end?date=2031-03-06", "day-end?date=today", "day-end",
+			"day-end?date=-9999-01-01", "revenue?period=MONTH&date=-999999999-01-01" })
 	void refusesOtherPeriods(String report) throws Exception {
 		send(admin, get("/api/reports/" + report), null).expect(400);
 	}

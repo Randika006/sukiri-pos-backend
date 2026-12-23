@@ -43,8 +43,10 @@ class OrderPricing {
 	/**
 	 * After a discount was set or removed. A cashier needs approval when this takes all discounts together above their
 	 * limit (DIS-07), but not for making them smaller.
+	 * @param earlier the discount that was replaced, if any
+	 * @param changed null when it was removed
 	 */
-	void approveDiscount(Order order, Discount changed, Approver approver) {
+	void approveDiscount(Order order, Discount earlier, Discount changed, Approver approver) {
 		BigDecimal before = discountPercent(order);
 		BigDecimal limit = settings.get().cashierDiscountLimit();
 		Result result = calculate(order);
@@ -56,6 +58,9 @@ class OrderPricing {
 		}
 		else if (order.getDiscountApprovedPercent() != null) {
 			order.setDiscountApprovedPercent(order.getDiscountApprovedPercent().min(result.discountPercent()));
+			if (earlier != null && changed != null && result.discountExceeds(limit)) {
+				changed.keepApprovalOf(earlier);
+			}
 		}
 		order.setTotals(result);
 	}
