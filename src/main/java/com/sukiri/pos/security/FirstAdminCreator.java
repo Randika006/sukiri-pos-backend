@@ -8,11 +8,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /** Creates the first admin when there are no users, so that someone can log in. */
 @Component
+@Order(1)
 class FirstAdminCreator implements ApplicationRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(FirstAdminCreator.class);

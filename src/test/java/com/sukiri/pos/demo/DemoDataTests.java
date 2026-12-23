@@ -1,0 +1,88 @@
+package com.sukiri.pos.demo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.sukiri.pos.TestUsers;
+import com.sukiri.pos.dto.request.RevenueReportRequest;
+import com.sukiri.pos.dto.response.DayEndResponse;
+import com.sukiri.pos.dto.response.LowStockResponse;
+import com.sukiri.pos.dto.response.RevenueReportResponse;
+import com.sukiri.pos.entity.Role;
+import com.sukiri.pos.entity.User;
+import com.sukiri.pos.repo.UserRepository;
+import com.sukiri.pos.service.IngredientService;
+import com.sukiri.pos.service.RecipeService;
+import com.sukiri.pos.service.ReportService;
+import com.sukiri.pos.service.calculation.ReportPeriod;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Adds only a few days, and rolls them back. */
+@SpringBootTest(properties = { "app.demo.seed-on-start=false", "app.demo.days=4" })
+@ActiveProfiles({ "demo", "test" })
+@Transactional
+class DemoDataTests {
+
+	@Autowired
+	private DemoData demo;
+
+	@Autowired
+	private UserRepository users;
+
+	@Autowired
+	private ReportService reports;
+
+	@Autowired
+	private IngredientService ingredients;
+
+	@Autowired
+	private RecipeService recipes;
+
+	@Autowired
+	private Clock clock;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Test
+	void addsPastSalesAndLeavesTodayForTheDemonstration() {
+		User admin = users.saveAndFlush(TestUsers.create("Demo Admin", Role.ADMIN));
+		demo.seed(admin, "a-temporary-one");
+		users.flush();
+
+		LocalDate today = LocalDate.now(clock);
+		assertThat(reports.revenue(new RevenueReportRequest(ReportPeriod.DAY, today)).sales().orders()).isZero();
+		DayEndResponse yesterday = reports.dayEnd(today.minusDays(1));
+		RevenueReportResponse report = yesterday.report();
+		assertThat(yesterday.openShifts()).isZero();
+		assertThat(report.sales().orders()).isGreaterThanOrEqualTo(11);
+		assertThat(report.sales().marginPercent()).isBetween(new BigDecimal("40"), new BigDecimal("75"));
+		assertThat(report.collected().total()).isEqualByComparingTo(
+				report.sales().revenue().add(report.collected().serviceCharge()).add(report.collected().vat()));
+		assertThat(reports.dayEnd(today.minusDays(2)).report().losses().voidedOrders()).isEqualTo(1);
+
+		assertThat(ingredients.lowStock()).extracting(LowStockResponse::name)
+			.contains("Prawns", "Eggs")
+			.first()
+			.isEqualTo("Cheese");
+		assertThat(ingredients.lowStock()).extracting(LowStockResponse::name)
+			.doesNotContain("Chicken", "Basmati rice", "Water bottles");
+		assertThat(foodCostOf("Chicken Kottu")).isEqualTo("450.00");
+		assertThat(foodCostOf("Seafood Fried Rice")).isEqualTo("600.00");
+		assertThat(jdbc.queryForObject("SELECT must_change_password FROM users WHERE username = 'nimal'", Boolean.class))
+			.isTrue();
+	}
+
+	private String foodCostOf(String dish) {
+		Long id = jdbc.queryForObject("SELECT id FROM item WHERE name = ? AND active", Long.class, dish);
+		return recipes.get(id).estimatedFoodCost().toPlainString();
+	}
+
+}
