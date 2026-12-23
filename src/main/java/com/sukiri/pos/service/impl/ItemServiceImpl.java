@@ -80,6 +80,11 @@ class ItemServiceImpl implements ItemService {
 		Item item = items.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Item"));
 		StaleDataException.check(item, request.version());
 		if (request.active() && !item.isActive()) {
+			Category category = item.getCategory();
+			if (!category.isActive() && category.getId().equals(request.categoryId())) {
+				throw new InvalidFieldException("active",
+						"Its category was removed too. Restore the category " + category.getName() + " first.");
+			}
 			checkRecipeCanBeUsed(id);
 		}
 		ItemResponse before = toResponse(item);

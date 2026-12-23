@@ -28,6 +28,7 @@ import com.sukiri.pos.exceptions.ApiException;
 import com.sukiri.pos.exceptions.ErrorCode;
 import com.sukiri.pos.exceptions.InvalidFieldException;
 import com.sukiri.pos.exceptions.NotFoundException;
+import com.sukiri.pos.exceptions.StaleDataException;
 import com.sukiri.pos.repo.CustomerRepository;
 import com.sukiri.pos.repo.ItemRepository;
 import com.sukiri.pos.repo.OrderRepository;
@@ -45,6 +46,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -122,6 +124,12 @@ class OrderServiceImpl implements OrderService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public Optional<OrderResponse> findByRequestKey(UUID requestKey) {
+		return orders.findByRequestKey(requestKey).map(OrderMapper::toResponse);
+	}
+
+	@Override
 	public OrderResponse create(OrderCreateRequest request) {
 		Optional<Order> earlier = orders.findByRequestKey(request.requestKey());
 		if (earlier.isPresent()) {
@@ -145,6 +153,11 @@ class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderResponse updateDetails(Long id, OrderDetailsRequest request) {
 		Order order = locked.open(id);
+		if (request.before() != null) {
+			Long customerId = order.getCustomer() == null ? null : order.getCustomer().getId();
+			StaleDataException.checkSame(Objects.equals(order.getTableRef(), request.before().tableRef())
+					&& Objects.equals(customerId, request.before().customerId()));
+		}
 		if (order.getStatus() == OrderStatus.SENT && order.getTableRef() != null && request.tableRef() == null) {
 			throw new InvalidFieldException("tableRef", "The kitchen already has this order, so it needs a table.");
 		}
@@ -172,6 +185,13 @@ class OrderServiceImpl implements OrderService {
 		Approver approver = pricing.checkApproval(request.approval(), device);
 		Order order = locked.open(id);
 		OrderLine line = pendingLine(order, lineId);
+		if (request.before() != null) {
+			StaleDataException.checkSame(line.getQuantity() == request.before().quantity()
+					&& Objects.equals(line.getNotes(), request.before().notes()));
+		}
+		if (request.quantity() > line.getQuantity()) {
+			sellableItem(line.getItem().getId());
+		}
 		line.setQuantity(request.quantity());
 		line.setNotes(request.notes());
 		pricing.recalculate(order, approver);

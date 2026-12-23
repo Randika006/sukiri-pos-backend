@@ -2,7 +2,10 @@ package com.sukiri.pos.exceptions;
 
 import com.sukiri.pos.entity.Unit;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class InsufficientStockException extends ApiException {
@@ -15,7 +18,9 @@ public class InsufficientStockException extends ApiException {
 		}
 
 		private String amount(BigDecimal quantity) {
-			return quantity.stripTrailingZeros().toPlainString() + unit.suffix();
+			// 25000.000 as "25,000 g". DecimalFormat is not safe to share between threads.
+			return new DecimalFormat("#,##0.###", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(quantity)
+					+ unit.suffix();
 		}
 
 	}

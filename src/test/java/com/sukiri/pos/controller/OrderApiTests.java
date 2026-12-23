@@ -95,6 +95,43 @@ class OrderApiTests extends OrderApiTestBase {
 			.expect(400, "VALIDATION_FAILED");
 	}
 
+	/** Two tills have the same order open. Neither may overwrite what it has not seen. */
+	@Test
+	void refusesAChangeMadeFromAnOldScreen() throws Exception {
+		Reply order = create("DINE_IN", line(kottu, 1)).expect(201);
+		send(put(order.linePath(0)), Map.of("quantity", 4, "notes", "No chilli", "before", Map.of("quantity", 1)))
+			.expect(200);
+		send(put(order.linePath(0)), Map.of("quantity", 2, "before", Map.of("quantity", 1))).expect(409, "STALE_DATA");
+		Reply latest = send(put(order.linePath(0)), Map.of("quantity", 5, "notes", "No chilli", "before",
+				Map.of("quantity", 4, "notes", "No chilli")))
+			.expect(200);
+		assertThat(latest.<Integer>read("$.lines[0].quantity")).isEqualTo(5);
+
+		send(patch(order.path()), Map.of("tableRef", "6", "before", Map.of("tableRef", "5"))).expect(200);
+		send(patch(order.path()), Map.of("tableRef", "7", "before", Map.of("tableRef", "5"))).expect(409, "STALE_DATA");
+		assertThat(read(order.path()).<String>read("$.tableRef")).isEqualTo("6");
+	}
+
+	@Test
+	void moreOfASoldOutItemIsRefused() throws Exception {
+		Reply order = create("TAKEAWAY", line(kottu, 2)).expect(201);
+		jdbc.update("UPDATE item SET available = FALSE WHERE id = ?", kottu.getId());
+
+		send(put(order.linePath(0)), Map.of("quantity", 3)).expect(409, "ITEM_NOT_SELLABLE");
+		send(put(order.linePath(0)), Map.of("quantity", 1, "notes", "Mild")).expect(200);
+	}
+
+	@Test
+	void tellsWhetherAnOrderWasSaved() throws Exception {
+		UUID key = UUID.randomUUID();
+		String path = ORDERS + "/by-key/" + key;
+		assertThat(read(path).status()).isEqualTo(204);
+		Reply order = send(post(ORDERS), Map.of("requestKey", key, "orderType", "TAKEAWAY", "lines",
+				List.of(line(kottu, 1))))
+			.expect(201);
+		assertThat(read(path).expect(200).path()).isEqualTo(order.path());
+	}
+
 	@Test
 	void changesLines() throws Exception {
 		Reply order = create("DINE_IN", line(kottu, 1)).expect(201);

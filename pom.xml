@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.sukiri</groupId>
 	<artifactId>sukiri-pos-backend</artifactId>
-	<version>1.2.0</version>
+	<version>1.3.0</version>
 	<name>sukiri-pos-backend</name>
 	<description>Sukiri Hotel POS backend</description>
 	<url/>

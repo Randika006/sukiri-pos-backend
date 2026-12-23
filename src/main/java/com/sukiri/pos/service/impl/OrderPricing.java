@@ -52,7 +52,7 @@ class OrderPricing {
 		Result result = calculate(order);
 		if (result.discountExceeds(limit) && result.discountExceeds(before)) {
 			if (changed.getReason() == null) {
-				throw new InvalidFieldException("reason", "Give a reason for a discount above " + limit + "%.");
+				throw new InvalidFieldException("reason", "Give a reason for a discount above " + percent(limit) + ".");
 			}
 			changed.setApproval(approve(order, result, approver, changed.getReason(), limit));
 		}
@@ -82,11 +82,16 @@ class OrderPricing {
 
 	private Approval approve(Order order, Result result, Approver approver, String reason, BigDecimal limit) {
 		if (approver == null) {
-			throw new ApiException(ErrorCode.APPROVAL_REQUIRED, "The discounts would be " + result.discountPercent()
-					+ "% of the order. An admin must approve more than " + limit + "%.");
+			throw new ApiException(ErrorCode.APPROVAL_REQUIRED, "The discounts would be " + percent(result.discountPercent())
+					+ " of the order. An admin must approve more than " + percent(limit) + ".");
 		}
 		order.setDiscountApprovedPercent(result.discountPercent());
 		return approvals.record(ApprovalAction.DISCOUNT, order, approver, reason);
+	}
+
+	/** 10.00 as "10%", as everywhere on screen */
+	private static String percent(BigDecimal percent) {
+		return percent.stripTrailingZeros().toPlainString() + "%";
 	}
 
 	/** Of the totals last saved */
