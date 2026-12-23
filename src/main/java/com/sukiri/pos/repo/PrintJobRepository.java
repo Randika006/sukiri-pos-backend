@@ -12,7 +12,7 @@ public interface PrintJobRepository extends JpaRepository<PrintJob, Long> {
 
 	Optional<PrintJob> findFirstByPrinterAndStatusOrderById(Printer printer, PrintJobStatus status);
 
-	List<PrintJob> findByStatus(PrintJobStatus status);
+	List<PrintJob> findByPrinterAndStatus(Printer printer, PrintJobStatus status);
 
 	PrintJob findFirstByKotIdOrderByIdDesc(Long kotId);
 

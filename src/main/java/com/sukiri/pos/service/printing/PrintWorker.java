@@ -55,15 +55,8 @@ class PrintWorker {
 		wake(event.printer());
 	}
 
-	/** Whether a job that was being sent when the server stopped has printed is not known. */
+	/** Also picks up jobs left behind, for example because the database could not be reached for a moment. */
 	@EventListener(ApplicationReadyEvent.class)
-	void onStart() {
-		transaction.executeWithoutResult(status -> jobs.findByStatus(PrintJobStatus.SENDING)
-			.forEach(job -> job.failed("The server stopped while this was printing.", clock.instant())));
-		wakeAll();
-	}
-
-	/** Picks up jobs left waiting, for example because the database could not be reached for a moment. */
 	@Scheduled(initialDelay = 15_000, fixedDelay = 15_000)
 	void wakeAll() {
 		threads.keySet().forEach(this::wake);
@@ -72,6 +65,7 @@ class PrintWorker {
 	private void wake(Printer printer) {
 		threads.get(printer).execute(() -> {
 			try {
+				giveUpUnfinished(printer);
 				while (printNext(printer)) {
 					// Until nothing is waiting
 				}
@@ -80,6 +74,16 @@ class PrintWorker {
 				log.error("Printing on the {} printer stopped. It is tried again shortly.", printer, exception);
 			}
 		});
+	}
+
+	/**
+	 * Only this printer's own thread sends its jobs, one after the other. So a job that is still being sent when the thread
+	 * begins again was cut off, by a stop of the server or a failure of the database.
+	 */
+	private void giveUpUnfinished(Printer printer) {
+		transaction.executeWithoutResult(status -> jobs.findByPrinterAndStatus(printer, PrintJobStatus.SENDING)
+			.forEach(job -> job.failed("The server was interrupted. It is not known whether this was printed.",
+					clock.instant())));
 	}
 
 	/** @return false when nothing was waiting */
