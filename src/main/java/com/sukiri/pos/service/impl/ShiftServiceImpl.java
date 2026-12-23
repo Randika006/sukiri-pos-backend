@@ -12,7 +12,6 @@ import com.sukiri.pos.dto.response.ShiftSummaryResponse;
 import com.sukiri.pos.entity.CashMovement;
 import com.sukiri.pos.entity.CashMovementType;
 import com.sukiri.pos.entity.CashShift;
-import com.sukiri.pos.entity.PaymentMethod;
 import com.sukiri.pos.entity.PrintJob;
 import com.sukiri.pos.entity.ShiftStatus;
 import com.sukiri.pos.entity.User;
@@ -22,15 +21,12 @@ import com.sukiri.pos.exceptions.InvalidFieldException;
 import com.sukiri.pos.exceptions.NotFoundException;
 import com.sukiri.pos.repo.CashMovementRepository;
 import com.sukiri.pos.repo.CashShiftRepository;
-import com.sukiri.pos.repo.PaymentRepository;
 import com.sukiri.pos.repo.PrintJobRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
 import com.sukiri.pos.service.ShiftService;
-import com.sukiri.pos.service.calculation.DrawerCash;
 import com.sukiri.pos.service.printing.PrintQueue;
 import com.sukiri.pos.service.printing.ShiftReportLayout;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -46,7 +42,7 @@ class ShiftServiceImpl implements ShiftService {
 
 	private final CashMovementRepository movements;
 
-	private final PaymentRepository payments;
+	private final ShiftDrawer drawer;
 
 	private final PrintJobRepository printJobs;
 
@@ -58,11 +54,11 @@ class ShiftServiceImpl implements ShiftService {
 
 	private final Clock clock;
 
-	ShiftServiceImpl(CashShiftRepository shifts, CashMovementRepository movements, PaymentRepository payments,
+	ShiftServiceImpl(CashShiftRepository shifts, CashMovementRepository movements, ShiftDrawer drawer,
 			PrintJobRepository printJobs, PrintQueue printQueue, ShiftReportLayout layout, UserRepository users, Clock clock) {
 		this.shifts = shifts;
 		this.movements = movements;
-		this.payments = payments;
+		this.drawer = drawer;
 		this.printJobs = printJobs;
 		this.printQueue = printQueue;
 		this.layout = layout;
@@ -114,7 +110,7 @@ class ShiftServiceImpl implements ShiftService {
 					"The drawer of this shift was already counted, so nothing more can be recorded.");
 		}
 		// The message must not say how much there should be (SHF-05).
-		if (request.type() == CashMovementType.OUT && request.amount().compareTo(cashOf(shift).expected()) > 0) {
+		if (request.type() == CashMovementType.OUT && request.amount().compareTo(drawer.of(shift).expected()) > 0) {
 			throw new InvalidFieldException("amount", "The drawer should not hold this much cash. Check the amount.");
 		}
 		movements.saveAndFlush(new CashMovement(shift, request.type(), request.amount().setScale(2), request.reason(),
@@ -132,7 +128,7 @@ class ShiftServiceImpl implements ShiftService {
 			if (request.countedCash() == null) {
 				throw new InvalidFieldException("countedCash", "Count the drawer and enter the total.");
 			}
-			shift.count(request.countedCash().setScale(2), cashOf(shift).expected());
+			shift.count(request.countedCash().setScale(2), drawer.of(shift).expected());
 			if (shift.getDifference().signum() == 0) {
 				finish(shift, null);
 			}
@@ -170,19 +166,9 @@ class ShiftServiceImpl implements ShiftService {
 	}
 
 	private PrintJob print(CashShift shift, boolean reprint) {
-		String report = layout.render(shift, cashOf(shift), movements.findByShiftIdOrderById(shift.getId()), reprint);
+		String report = layout.render(shift, drawer.of(shift), movements.findByShiftIdOrderById(shift.getId()), reprint);
 		return printQueue.add(PrintJob.ofShift(shift, reprint ? PrintQueue.REPRINT : null, report, currentUser(),
 				clock.instant()));
-	}
-
-	/** Refunds are zero until orders can be voided. */
-	private DrawerCash cashOf(CashShift shift) {
-		BigDecimal none = new BigDecimal("0.00");
-		return new DrawerCash(shift.getOpeningFloat(),
-				payments.total(shift.getId(), PaymentMethod.CASH).setScale(2),
-				movements.total(shift.getId(), CashMovementType.IN).setScale(2),
-				movements.total(shift.getId(), CashMovementType.OUT).setScale(2), none,
-				payments.total(shift.getId(), PaymentMethod.CARD).setScale(2));
 	}
 
 	private CashShift lock(Long id) {
@@ -199,7 +185,7 @@ class ShiftServiceImpl implements ShiftService {
 	}
 
 	private ShiftResponse toResponse(CashShift shift) {
-		return ShiftMapper.toResponse(shift, movements.findByShiftIdOrderById(shift.getId()), cashOf(shift),
+		return ShiftMapper.toResponse(shift, movements.findByShiftIdOrderById(shift.getId()), drawer.of(shift),
 				printJobs.findFirstByShiftIdOrderByIdDesc(shift.getId()), LocalDate.now(clock));
 	}
 

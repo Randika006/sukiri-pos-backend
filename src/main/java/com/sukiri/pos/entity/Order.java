@@ -174,6 +174,11 @@ public class Order extends EditableEntity {
 		businessDate = date;
 	}
 
+	/** Takes it out of every sales figure, but keeps it visible (VOID-08). */
+	public void markVoided() {
+		status = OrderStatus.VOIDED;
+	}
+
 	public void cancel(String reason, User by, Instant at) {
 		status = OrderStatus.CANCELLED;
 		cancelReason = reason;
@@ -276,6 +281,10 @@ public class Order extends EditableEntity {
 
 	public BigDecimal getTotal() {
 		return total;
+	}
+
+	public BigDecimal getFoodCost() {
+		return foodCost;
 	}
 
 	public int getRevision() {
