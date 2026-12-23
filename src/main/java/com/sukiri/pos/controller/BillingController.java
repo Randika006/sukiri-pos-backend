@@ -2,6 +2,7 @@ package com.sukiri.pos.controller;
 
 import com.sukiri.pos.dto.request.OrderVoidRequest;
 import com.sukiri.pos.dto.request.PaymentRequest;
+import com.sukiri.pos.dto.response.BillPreviewResponse;
 import com.sukiri.pos.dto.response.BillResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
 import com.sukiri.pos.service.BillingService;
@@ -30,6 +31,11 @@ class BillingController {
 	@GetMapping("/bill")
 	ResponseEntity<BillResponse> bill(@PathVariable Long id) {
 		return service.ofOrder(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	@GetMapping("/bill/preview")
+	BillPreviewResponse preview(@PathVariable Long id) {
+		return service.preview(id);
 	}
 
 	@PostMapping("/bill/print")

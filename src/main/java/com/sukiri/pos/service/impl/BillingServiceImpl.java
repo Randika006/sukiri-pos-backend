@@ -4,6 +4,7 @@ import com.sukiri.pos.dto.mapper.BillMapper;
 import com.sukiri.pos.dto.mapper.OrderMapper;
 import com.sukiri.pos.dto.request.OrderVoidRequest;
 import com.sukiri.pos.dto.request.PaymentRequest;
+import com.sukiri.pos.dto.response.BillPreviewResponse;
 import com.sukiri.pos.dto.response.BillResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
 import com.sukiri.pos.entity.Approval;
@@ -125,14 +126,20 @@ class BillingServiceImpl implements BillingService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public BillPreviewResponse preview(Long orderId) {
+		Order order = orders.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
+		checkHasBill(order);
+		Instant now = clock.instant();
+		Bill bill = bills.findByOrderId(orderId).orElseGet(() -> new Bill(order, BillLayout.NO_NUMBER, now));
+		return new BillPreviewResponse(layout.render(bill, payments.findByOrderId(orderId).orElse(null),
+				BillHeading.of(bill), settings.get(), currentUser(), now));
+	}
+
+	@Override
 	public BillResponse print(Long orderId) {
 		Order order = locked.any(orderId);
-		if (order.getStatus() == OrderStatus.CANCELLED) {
-			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "This order was cancelled, so it has no bill.");
-		}
-		if (order.isOpen()) {
-			checkComplete(order);
-		}
+		checkHasBill(order);
 		Payment payment = payments.findByOrderId(orderId).orElse(null);
 		Bill bill = findOrCreate(order);
 		return BillMapper.toResponse(bill, print(bill, payment), payment, voids.findByOrderId(orderId).orElse(null));
@@ -225,6 +232,15 @@ class BillingServiceImpl implements BillingService {
 	/** What the audit log keeps for a voided order */
 	private record VoidedOrder(BigDecimal refundAmount, PaymentMethod refundMethod, String reason,
 			BigDecimal netSubtotal, BigDecimal foodCost) {
+	}
+
+	private static void checkHasBill(Order order) {
+		if (order.getStatus() == OrderStatus.CANCELLED) {
+			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "This order was cancelled, so it has no bill.");
+		}
+		if (order.isOpen()) {
+			checkComplete(order);
+		}
 	}
 
 	/** Everything must be with the kitchen before the customer is asked to pay (ORD-05). */

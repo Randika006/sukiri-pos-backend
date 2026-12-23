@@ -120,6 +120,41 @@ class BillingApiTests extends OrderApiTestBase {
 		assertThat(copy.<String>read("$.lastPrint.content")).contains("*** COPY ***", "PAID").doesNotContain("UNPAID");
 	}
 
+	/** BILL-13 */
+	@Test
+	void aPreviewIsNotAPrint() throws Exception {
+		openShift("0");
+		Reply order = specOrder();
+		String preview = order.path() + "/bill/preview";
+		read(preview).expect(409, "PENDING_LINES");
+		sendToKitchen(order);
+
+		assertThat(read(preview).expect(200).<String>read("$.content")).contains("Bill: (not printed yet)", "UNPAID",
+				"TOTAL");
+		assertThat(read(order.path() + "/bill").status()).isEqualTo(204);
+
+		Reply first = printBill(order).expect(200);
+		assertThat(withoutTime(read(preview))).isEqualTo(withoutTime(first.<String>read("$.lastPrint.content")));
+		send(put(order.linePath(0) + "/discount"), discount("AMOUNT", "100", null, null)).expect(200);
+		assertThat(withoutTime(read(preview))).contains("*** REVISED ***");
+		assertThat(printBill(order).<String>read("$.lastPrint.heading")).isEqualTo("REVISED");
+
+		pay(order, cash(revisedTotal(order), "9000")).expect(200);
+		assertThat(withoutTime(read(preview))).contains("*** COPY ***", "Cash");
+		Reply cancelled = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		send(post(cancelled.path() + "/cancel"), Map.of()).expect(200);
+		read(cancelled.path() + "/bill/preview").expect(409, "INVALID_ORDER_STATUS");
+		read("/api/orders/0/bill/preview").expect(404, "NOT_FOUND");
+	}
+
+	private static String withoutTime(Reply preview) {
+		return withoutTime(preview.expect(200).<String>read("$.content"));
+	}
+
+	private static String withoutTime(String bill) {
+		return bill.replaceAll("\\d{2}:\\d{2}", "");
+	}
+
 	private String revisedTotal(Reply order) throws Exception {
 		return read(order.path()).read("$.total");
 	}
