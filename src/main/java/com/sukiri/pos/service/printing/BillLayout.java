@@ -22,6 +22,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BillLayout {
 
+	/** For the preview of a bill that was never printed. It gets its number when it is. */
+	public static final long NO_NUMBER = 0;
+
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
 	private final int width;
@@ -46,7 +49,8 @@ public class BillLayout {
 			text.centred("*** " + heading + " ***");
 		}
 		text.rule('=')
-			.sides("Bill: %06d".formatted(bill.getBillNumber()), "Order: %06d".formatted(order.getId()))
+			.sides("Bill: " + (bill.getBillNumber() == NO_NUMBER ? "(not printed yet)" : "%06d".formatted(bill.getBillNumber())),
+					 "Order: %06d".formatted(order.getId()))
 			.sides(order.getOrderType() == OrderType.DINE_IN ? "Dine-in" : "Takeaway",
 					order.getTableRef() == null ? "" : "Table: " + order.getTableRef())
 			.sides(TIME.format((payment == null ? now : payment.getPaidAt()).atZone(clock.getZone())),

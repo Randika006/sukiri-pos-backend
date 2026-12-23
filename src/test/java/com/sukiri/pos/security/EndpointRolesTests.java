@@ -49,6 +49,7 @@ class EndpointRolesTests {
 				"GET /api/print-jobs/{id}", "POST /api/shifts", "GET /api/shifts/current", "GET /api/shifts/{id}",
 				"POST /api/shifts/{id}/movements", "POST /api/shifts/{id}/close",
 				"POST /api/shifts/{id}/report/print", "GET /api/orders/{id}/bill",
+				"GET /api/orders/{id}/bill/preview",
 				"POST /api/orders/{id}/bill/print", "POST /api/orders/{id}/payment", "POST /api/orders/{id}/void",
 				"GET /api/orders/{id}/tax-invoice", "POST /api/orders/{id}/tax-invoice",
 				"POST /api/orders/{id}/tax-invoice/print",
