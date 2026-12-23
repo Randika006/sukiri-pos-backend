@@ -15,7 +15,7 @@ public record SettingsUpdateRequest(
 		@Size(max = 255) @Pattern(regexp = LINES, message = PRINTABLE) String address,
 		@Pattern(regexp = PHONE, message = "Enter a Sri Lankan number, such as 011 234 5678 or +94 77 123 4567.") String phone,
 		@Size(max = 255) @Pattern(regexp = LINES, message = PRINTABLE) String receiptFooter,
-		@Pattern(regexp = "\\d{9}", message = "A TIN has exactly 9 digits.") String tin,
+		@Pattern(regexp = RequestText.TIN, message = RequestText.TIN_MESSAGE) String tin,
 		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal serviceChargeRate,
 		@NotNull Boolean serviceChargeOnDineIn,
 		@NotNull Boolean serviceChargeOnTakeaway,
@@ -40,14 +40,10 @@ public record SettingsUpdateRequest(
 
 	public SettingsUpdateRequest {
 		businessName = RequestText.trim(businessName);
-		address = lines(address);
+		address = RequestText.lines(address);
 		phone = RequestText.trimToNull(phone);
-		receiptFooter = lines(receiptFooter);
+		receiptFooter = RequestText.lines(receiptFooter);
 		tin = RequestText.trimToNull(tin);
-	}
-
-	private static String lines(String text) {
-		return RequestText.trimToNull(text == null ? null : text.replace("\r\n", "\n"));
 	}
 
 }
