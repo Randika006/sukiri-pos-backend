@@ -5,7 +5,6 @@ import com.sukiri.pos.entity.CashMovement;
 import com.sukiri.pos.entity.CashMovementType;
 import com.sukiri.pos.entity.CashShift;
 import com.sukiri.pos.service.calculation.DrawerCash;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -49,7 +48,7 @@ public class ShiftReportLayout {
 			.rule('-')
 			.sides("Expected cash", MoneyText.format(shift.getExpectedCash()))
 			.sides("Counted cash", MoneyText.format(shift.getCountedCash()))
-			.sides("Difference", difference(shift.getDifference()));
+			.sides("Difference", MoneyText.difference(shift.getDifference()));
 		if (shift.getDifferenceReason() != null) {
 			report.wrapped("  Reason: ", shift.getDifferenceReason());
 		}
@@ -67,14 +66,6 @@ public class ShiftReportLayout {
 			}
 		}
 		return report.rule('=').toString();
-	}
-
-	private static String difference(BigDecimal difference) {
-		return switch (difference.signum()) {
-			case 0 -> "Exact";
-			case 1 -> MoneyText.format(difference) + " over";
-			default -> MoneyText.format(difference.negate()) + " short";
-		};
 	}
 
 	private String time(Instant instant) {

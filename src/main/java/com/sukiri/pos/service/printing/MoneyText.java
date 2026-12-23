@@ -17,4 +17,13 @@ final class MoneyText {
 		return (amount.signum() < 0 ? "-Rs. " : "Rs. ") + format.format(amount.abs());
 	}
 
+	/** What was counted in a drawer, compared with what should be there */
+	static String difference(BigDecimal difference) {
+		return switch (difference.signum()) {
+			case 0 -> "Exact";
+			case 1 -> format(difference) + " over";
+			default -> format(difference.negate()) + " short";
+		};
+	}
+
 }

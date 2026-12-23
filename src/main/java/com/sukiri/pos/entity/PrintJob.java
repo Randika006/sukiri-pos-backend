@@ -101,6 +101,15 @@ public class PrintJob {
 		return job;
 	}
 
+	public static PrintJob ofDayEnd(String content, User createdBy, Instant createdAt) {
+		return new PrintJob(Printer.BILL, DocumentType.DAY_END, null, content, createdBy, createdAt);
+	}
+
+	/** Day-end reports are for admins, and a shift report is for admins and the cashier of that shift. */
+	public boolean isOpenTo(Long userId, boolean admin) {
+		return admin || documentType != DocumentType.DAY_END && (shift == null || shift.getUser().getId().equals(userId));
+	}
+
 	public void startSending() {
 		status = PrintJobStatus.SENDING;
 	}

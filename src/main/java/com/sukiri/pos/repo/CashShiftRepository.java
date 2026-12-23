@@ -2,6 +2,8 @@ package com.sukiri.pos.repo;
 
 import com.sukiri.pos.entity.CashShift;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +27,9 @@ public interface CashShiftRepository extends JpaRepository<CashShift, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from CashShift s where s.user.id = :userId and s.closedAt is null")
 	Optional<CashShift> findCurrentOfForUpdate(Long userId);
+
+	@EntityGraph(attributePaths = "user")
+	List<CashShift> findByBusinessDateOrderById(LocalDate date);
 
 	/** Shifts not closed yet come first, then the newest. */
 	@EntityGraph(attributePaths = "user")
