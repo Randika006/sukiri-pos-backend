@@ -420,6 +420,20 @@ class AuthAndUsersApiTests {
 		read("/api/users/0", token).expect(404, "NOT_FOUND");
 	}
 
+	/** It is on every ticket and bill, and printers show other letters as "?" (SET-03). */
+	@Test
+	void aStaffNameCanBePrinted() throws Exception {
+		String token = login(admin).token();
+		Reply added = send(json(post("/api/users"),
+				"{\"username\":\"new.%s\",\"fullName\":\"නිමල්\",\"role\":\"CASHIER\",\"password\":\"%s\"}"
+					.formatted(UUID.randomUUID(), PASSWORD)),
+				token)
+			.expect(400, "VALIDATION_FAILED");
+		assertThat(added.<String>read("$.errors[0].field")).isEqualTo("fullName");
+		cashier.setFullName("José");
+		update(cashier, Role.CASHIER, true, cashier.getVersion(), token).expect(400, "VALIDATION_FAILED");
+	}
+
 	@Test
 	void recordsWhoChangedAUserWithoutAnyPassword() throws Exception {
 		String token = login(admin).token();
