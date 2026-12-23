@@ -3,7 +3,8 @@ package com.sukiri.pos.entity;
 public enum AuditAction {
 
 	USER_CREATED("USER"), USER_UPDATED("USER"), PASSWORD_CHANGED("USER"), PASSWORD_RESET("USER"),
-	ITEM_CREATED("ITEM"), ITEM_UPDATED("ITEM"), RECIPE_UPDATED("ITEM");
+	ITEM_CREATED("ITEM"), ITEM_UPDATED("ITEM"), RECIPE_UPDATED("ITEM"),
+	SETTINGS_UPDATED("SETTINGS");
 
 	private final String entityType;
 
