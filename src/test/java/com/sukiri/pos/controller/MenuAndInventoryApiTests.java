@@ -406,6 +406,7 @@ class MenuAndInventoryApiTests {
 				"UNIT_LOCKED");
 	}
 
+	/** Acceptance scenario 15 */
 	@Test
 	void lowStockListsIngredientsAtTheirLevelAndEmptyOnesFirst() throws Exception {
 		long atLevel = ingredient("At level", "GRAM", "100");
