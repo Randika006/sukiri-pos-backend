@@ -4,16 +4,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sukiri.pos.config.AppProperties;
 import com.sukiri.pos.config.JacksonConfig;
-import com.sukiri.pos.config.WebConfig;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.math.BigDecimal;
@@ -22,6 +19,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.CannotAcquireLockException;
@@ -36,7 +34,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTests.SampleController.class)
-@Import({ GlobalExceptionHandlerTests.SampleController.class, WebConfig.class, JacksonConfig.class })
+@AutoConfigureMockMvc(addFilters = false)
+@Import({ GlobalExceptionHandlerTests.SampleController.class, JacksonConfig.class })
 @EnableConfigurationProperties(AppProperties.class)
 @ActiveProfiles("test")
 class GlobalExceptionHandlerTests {
@@ -115,17 +114,6 @@ class GlobalExceptionHandlerTests {
 			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
 			.andExpect(jsonPath("$.reference").isNotEmpty())
 			.andExpect(content().string(not(containsString("secret"))));
-	}
-
-	@Test
-	void allowsOnlyTheConfiguredFrontend() throws Exception {
-		mvc.perform(options("/api/sample").header("Origin", "http://localhost:5173")
-			.header("Access-Control-Request-Method", "POST"))
-			.andExpect(status().isOk())
-			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
-			.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
-		mvc.perform(options("/api/sample").header("Origin", "http://example.com")
-			.header("Access-Control-Request-Method", "POST")).andExpect(status().isForbidden());
 	}
 
 	@RestController

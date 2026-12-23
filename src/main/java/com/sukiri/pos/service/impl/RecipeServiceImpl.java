@@ -3,6 +3,7 @@ package com.sukiri.pos.service.impl;
 import com.sukiri.pos.dto.mapper.MenuMapper;
 import com.sukiri.pos.dto.request.RecipeRequest;
 import com.sukiri.pos.dto.response.RecipeResponse;
+import com.sukiri.pos.entity.AuditAction;
 import com.sukiri.pos.entity.Ingredient;
 import com.sukiri.pos.entity.Item;
 import com.sukiri.pos.entity.RecipeLine;
@@ -12,6 +13,7 @@ import com.sukiri.pos.exceptions.StaleDataException;
 import com.sukiri.pos.repo.IngredientRepository;
 import com.sukiri.pos.repo.ItemRepository;
 import com.sukiri.pos.repo.RecipeLineRepository;
+import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.RecipeService;
 import com.sukiri.pos.service.calculation.CostCalculator;
 import jakarta.persistence.EntityManager;
@@ -36,13 +38,16 @@ class RecipeServiceImpl implements RecipeService {
 
 	private final RecipeLineRepository recipeLines;
 
+	private final AuditService audit;
+
 	private final EntityManager entityManager;
 
 	RecipeServiceImpl(ItemRepository items, IngredientRepository ingredients, RecipeLineRepository recipeLines,
-			EntityManager entityManager) {
+			AuditService audit, EntityManager entityManager) {
 		this.items = items;
 		this.ingredients = ingredients;
 		this.recipeLines = recipeLines;
+		this.audit = audit;
 		this.entityManager = entityManager;
 	}
 
@@ -68,6 +73,7 @@ class RecipeServiceImpl implements RecipeService {
 			}
 		}
 
+		RecipeResponse before = toResponse(item);
 		for (RecipeLine line : recipeLines.findByItem(itemId)) {
 			BigDecimal quantity = wanted.remove(line.getIngredient().getId());
 			if (quantity == null) {
@@ -86,7 +92,9 @@ class RecipeServiceImpl implements RecipeService {
 		// The recipe is part of the item, so another admin's older copy of the item must become stale.
 		entityManager.lock(item, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		recipeLines.flush();
-		return toResponse(item);
+		RecipeResponse after = toResponse(item);
+		audit.record(AuditAction.RECIPE_UPDATED, itemId, before, after);
+		return after;
 	}
 
 	private static Map<Long, BigDecimal> quantitiesByIngredient(RecipeRequest request) {

@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,12 +39,14 @@ class CategoryController {
 	}
 
 	@PostMapping
+	@PreAuthorize("hasRole('ADMIN')")
 	ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryCreateRequest request) {
 		CategoryResponse created = service.create(request);
 		return ResponseEntity.created(URI.create("/api/categories/" + created.id())).body(created);
 	}
 
 	@PutMapping("/{id}")
+	@PreAuthorize("hasRole('ADMIN')")
 	CategoryResponse update(@PathVariable Long id, @Valid @RequestBody CategoryUpdateRequest request) {
 		return service.update(id, request);
 	}

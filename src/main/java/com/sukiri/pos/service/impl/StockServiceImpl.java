@@ -10,6 +10,7 @@ import com.sukiri.pos.entity.Delivery;
 import com.sukiri.pos.entity.Ingredient;
 import com.sukiri.pos.entity.MovementType;
 import com.sukiri.pos.entity.StockMovement;
+import com.sukiri.pos.entity.User;
 import com.sukiri.pos.exceptions.InsufficientStockException;
 import com.sukiri.pos.exceptions.InsufficientStockException.Shortage;
 import com.sukiri.pos.exceptions.InvalidFieldException;
@@ -17,6 +18,8 @@ import com.sukiri.pos.exceptions.NotFoundException;
 import com.sukiri.pos.repo.DeliveryRepository;
 import com.sukiri.pos.repo.IngredientRepository;
 import com.sukiri.pos.repo.StockMovementRepository;
+import com.sukiri.pos.repo.UserRepository;
+import com.sukiri.pos.security.CurrentUser;
 import com.sukiri.pos.service.StockService;
 import com.sukiri.pos.service.calculation.CostCalculator;
 import java.math.BigDecimal;
@@ -48,13 +51,16 @@ class StockServiceImpl implements StockService {
 
 	private final StockMovementRepository movements;
 
+	private final UserRepository users;
+
 	private final Clock clock;
 
 	StockServiceImpl(IngredientRepository ingredients, DeliveryRepository deliveries, StockMovementRepository movements,
-			Clock clock) {
+			UserRepository users, Clock clock) {
 		this.ingredients = ingredients;
 		this.deliveries = deliveries;
 		this.movements = movements;
+		this.users = users;
 		this.clock = clock;
 	}
 
@@ -78,7 +84,7 @@ class StockServiceImpl implements StockService {
 		changeQuantity(ingredient, quantity, "quantity");
 		Delivery delivery = deliveries.save(new Delivery(ingredient, quantity,
 				CostCalculator.roundMoney(request.costBeforeVat()), CostCalculator.roundMoney(request.vatPaid()),
-				request.vatReclaimable(), LocalDate.now(clock), clock.instant()));
+				request.vatReclaimable(), LocalDate.now(clock), currentUser(), clock.instant()));
 		return record(ingredient, MovementType.RECEIVED, quantity, unitCost, delivery, null, request.requestKey());
 	}
 
@@ -148,7 +154,11 @@ class StockServiceImpl implements StockService {
 	private StockMovementResponse record(Ingredient ingredient, MovementType type, BigDecimal change,
 			BigDecimal unitCost, Delivery delivery, String reason, UUID requestKey) {
 		return StockMapper.toResponse(movements.saveAndFlush(new StockMovement(ingredient, type, change, unitCost,
-				delivery, reason, requestKey, clock.instant())));
+				delivery, reason, requestKey, currentUser(), clock.instant())));
+	}
+
+	private User currentUser() {
+		return users.getReferenceById(CurrentUser.get().id());
 	}
 
 	private static BigDecimal scaled(BigDecimal quantity) {

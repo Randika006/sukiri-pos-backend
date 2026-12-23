@@ -1,25 +1,28 @@
 package com.sukiri.pos.config;
 
+import java.util.List;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-public class WebConfig implements WebMvcConfigurer {
+public class WebConfig {
 
-	private final AppProperties properties;
-
-	public WebConfig(AppProperties properties) {
-		this.properties = properties;
-	}
-
-	@Override
-	public void addCorsMappings(CorsRegistry registry) {
-		registry.addMapping("/api/**")
-			.allowedOrigins(properties.cors().allowedOrigins().toArray(String[]::new))
-			.allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE")
-			.allowedHeaders("Authorization", "Content-Type")
-			.allowCredentials(true);
+	/**
+	 * Spring Security applies these rules before anything else. Its refusals therefore carry the CORS headers too, and
+	 * the browser can read them.
+	 */
+	@Bean
+	UrlBasedCorsConfigurationSource corsConfigurationSource(AppProperties properties) {
+		CorsConfiguration rules = new CorsConfiguration();
+		rules.setAllowedOrigins(properties.cors().allowedOrigins());
+		rules.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+		rules.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		rules.setAllowCredentials(true);
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/**", rules);
+		return source;
 	}
 
 }

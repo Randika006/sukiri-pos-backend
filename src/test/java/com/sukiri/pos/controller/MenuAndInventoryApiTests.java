@@ -1,20 +1,28 @@
 package com.sukiri.pos.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
+import com.sukiri.pos.TestUsers;
+import com.sukiri.pos.entity.Role;
+import com.sukiri.pos.entity.User;
+import com.sukiri.pos.security.CurrentUser;
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +43,18 @@ class MenuAndInventoryApiTests {
 
 	@Autowired
 	private EntityManager entityManager;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	private User admin;
+
+	@BeforeEach
+	void addAdmin() {
+		admin = TestUsers.create("Test Admin", Role.ADMIN);
+		entityManager.persist(admin);
+		entityManager.flush();
+	}
 
 	private record Reply(int status, String body, String location) {
 
@@ -66,7 +86,9 @@ class MenuAndInventoryApiTests {
 	private Reply send(MockHttpServletRequestBuilder request) throws Exception {
 		// Start and end with an empty session, as separate requests would.
 		entityManager.clear();
-		MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+		MockHttpServletResponse response = mvc.perform(request.with(authentication(CurrentUser.authenticationOf(admin))))
+			.andReturn()
+			.getResponse();
 		entityManager.flush();
 		entityManager.clear();
 		return new Reply(response.getStatus(), response.getContentAsString(), response.getHeader("Location"));
@@ -250,6 +272,24 @@ class MenuAndInventoryApiTests {
 	}
 
 	@Test
+	void recordsPriceAndRecipeChanges() throws Exception {
+		long category = category("Kottu");
+		Reply item = item("Egg Kottu", category, "900").expect(201);
+		Reply updated = change("/api/items/" + item.id(), itemJson("Egg Kottu", category, true, item.version()))
+			.expect(200);
+		recipe(item.id(), updated.version(), line(ingredient("Egg", "PIECE", "10"), "2")).expect(200);
+
+		List<Map<String, Object>> entries = jdbc
+			.queryForList("SELECT * FROM audit_log WHERE entity_type = 'ITEM' AND entity_id = ? ORDER BY id", item.id());
+		assertThat(entries).extracting(entry -> entry.get("action")).containsExactly("ITEM_CREATED", "ITEM_UPDATED",
+				"RECIPE_UPDATED");
+		assertThat(entries).extracting(entry -> entry.get("user_id")).containsOnly(admin.getId());
+		assertThat((String) entries.get(1).get("before_value")).contains("\"price\":\"900.00\"");
+		assertThat((String) entries.get(1).get("after_value")).contains("\"price\":\"1250.50\"");
+		assertThat((String) entries.get(2).get("after_value")).contains("\"quantity\":\"2.000\"");
+	}
+
+	@Test
 	void refusesUnusableRecipes() throws Exception {
 		Reply item = item("Egg Kottu", category("Kottu"), "900").expect(201);
 		long egg = ingredient("Egg", "PIECE", "10");
@@ -328,6 +368,7 @@ class MenuAndInventoryApiTests {
 		assertThat(history.<List<String>>read("$.content[*].quantityChange")).containsExactly("25.500", "-150.000",
 				"-50.000", "200.000");
 		assertThat(history.<String>read("$.content[0].reason")).isEqualTo("Found a pack");
+		assertThat(history.<List<String>>read("$.content[*].createdBy")).containsOnly("Test Admin");
 		assertThat(read("/api/ingredients/" + chicken).<String>read("$.averageUnitCost")).isEqualTo("1.500000");
 	}
 

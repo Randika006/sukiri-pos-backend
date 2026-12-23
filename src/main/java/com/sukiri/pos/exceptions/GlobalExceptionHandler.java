@@ -1,5 +1,6 @@
 package com.sukiri.pos.exceptions;
 
+import com.sukiri.pos.security.CurrentUser;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +14,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -33,6 +36,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = problem(exception.getCode(), exception.getMessage());
 		exception.getDetails().forEach(problem::setProperty);
 		return respond(problem);
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleNotLoggedIn(AuthenticationException exception) {
+		return respond(problem(ErrorCode.NOT_AUTHENTICATED, "Log in to continue."));
+	}
+
+	@ExceptionHandler
+	ResponseEntity<Object> handleForbidden(AccessDeniedException exception) {
+		if (CurrentUser.get().mustChangePassword()) {
+			return respond(problem(ErrorCode.PASSWORD_CHANGE_REQUIRED, "Choose a new password to continue."));
+		}
+		return respond(problem(ErrorCode.FORBIDDEN, "Only an admin can do this."));
 	}
 
 	@ExceptionHandler

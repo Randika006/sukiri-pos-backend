@@ -12,11 +12,15 @@ You need JDK 21 and MySQL 8.
    powershell -ExecutionPolicy Bypass -File scripts\setup-dev-db.ps1
    ```
 
+   If you already have a `.env` from before logins were added, add `JWT_SECRET`, `BOOTSTRAP_ADMIN_USER` and `BOOTSTRAP_ADMIN_PASSWORD`. See `.env.example`.
+
 2. Start the API on http://localhost:8080.
 
    ```powershell
    .\mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
    ```
+
+3. Log in as `admin` with `BOOTSTRAP_ADMIN_PASSWORD` from `.env`. You must then choose your own password.
 
 ## Test
 

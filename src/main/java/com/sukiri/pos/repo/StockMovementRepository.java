@@ -12,7 +12,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
 
 	Optional<StockMovement> findByRequestKey(UUID requestKey);
 
-	@EntityGraph(attributePaths = "delivery")
+	@EntityGraph(attributePaths = { "delivery", "createdBy" })
 	Page<StockMovement> findByIngredientIdOrderByIdDesc(Long ingredientId, Pageable page);
 
 	boolean existsByIngredientId(Long ingredientId);

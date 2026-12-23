@@ -3,13 +3,18 @@ package com.sukiri.pos.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sukiri.pos.TestUsers;
 import com.sukiri.pos.dto.request.DeliveryRequest;
 import com.sukiri.pos.dto.request.IngredientCreateRequest;
 import com.sukiri.pos.dto.request.IngredientUpdateRequest;
 import com.sukiri.pos.dto.request.WastageRequest;
 import com.sukiri.pos.dto.response.StockMovementResponse;
+import com.sukiri.pos.entity.Role;
 import com.sukiri.pos.entity.Unit;
+import com.sukiri.pos.entity.User;
 import com.sukiri.pos.exceptions.InsufficientStockException;
+import com.sukiri.pos.repo.UserRepository;
+import com.sukiri.pos.security.CurrentUser;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,11 +32,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Threads need committed data, so nothing is rolled back here. The ingredient stays in the test database as an inactive
- * record with a unique name, because the application account may not delete it.
+ * Threads need committed data, so nothing is rolled back here. The ingredient and user stay in the test database as inactive
+ * records with unique names, because the application account may not delete them.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -49,12 +56,19 @@ class StockConcurrencyTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	@Autowired
+	private UserRepository users;
+
+	private User user;
+
 	private long id;
 
 	private String name;
 
 	@BeforeEach
 	void addStock() {
+		user = users.save(TestUsers.create("Concurrency", Role.ADMIN));
+		SecurityContextHolder.getContext().setAuthentication(CurrentUser.authenticationOf(user));
 		name = "Concurrency " + UUID.randomUUID();
 		id = ingredients.create(new IngredientCreateRequest(name, Unit.GRAM, BigDecimal.ZERO)).id();
 		stock.receive(id, new DeliveryRequest(UUID.randomUUID(), new BigDecimal("100"), new BigDecimal("50"),
@@ -65,6 +79,8 @@ class StockConcurrencyTests {
 	void deactivate() {
 		ingredients.update(id, new IngredientUpdateRequest(name, Unit.GRAM, BigDecimal.ZERO, false,
 				ingredients.get(id).version()));
+		jdbc.update("UPDATE users SET active = FALSE WHERE id = ?", user.getId());
+		SecurityContextHolder.clearContext();
 	}
 
 	@Test
@@ -101,7 +117,8 @@ class StockConcurrencyTests {
 	/** Runs the action once per till and returns each result or exception. */
 	private static List<Object> atTheSameTime(Callable<?> action) throws InterruptedException {
 		CountDownLatch start = new CountDownLatch(1);
-		try (ExecutorService tills = Executors.newFixedThreadPool(TILLS)) {
+		try (ExecutorService tills = new DelegatingSecurityContextExecutorService(
+				Executors.newFixedThreadPool(TILLS))) {
 			List<Future<?>> futures = new ArrayList<>();
 			for (int i = 0; i < TILLS; i++) {
 				futures.add(tills.submit(() -> {

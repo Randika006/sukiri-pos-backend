@@ -21,6 +21,13 @@ function New-Password {
     ([BitConverter]::ToString($bytes) -replace '-', '') + 'Aa_1'
 }
 
+function New-JwtSecret {
+    $bytes = New-Object byte[] 48
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $random.GetBytes($bytes)
+    [Convert]::ToBase64String($bytes)
+}
+
 $appPassword = New-Password
 $flywayPassword = New-Password
 
@@ -55,6 +62,9 @@ $lines = @(
     "DB_PASSWORD=$appPassword"
     'FLYWAY_USER=sukiri_flyway'
     "FLYWAY_PASSWORD=$flywayPassword"
+    "JWT_SECRET=$(New-JwtSecret)"
+    'BOOTSTRAP_ADMIN_USER=admin'
+    "BOOTSTRAP_ADMIN_PASSWORD=$(New-Password)"
 )
 if ($Port -ne 3306) {
     $options = 'connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
@@ -63,3 +73,4 @@ if ($Port -ne 3306) {
 }
 [IO.File]::WriteAllLines($envFile, [string[]]$lines)
 Write-Host 'Databases are ready and .env was created.'
+Write-Host 'The first login is admin, with BOOTSTRAP_ADMIN_PASSWORD from .env.'

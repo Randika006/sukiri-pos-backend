@@ -29,7 +29,7 @@ public final class StockMapper {
 		Delivery delivery = movement.getDelivery();
 		return new StockMovementResponse(movement.getId(), movement.getIngredient().getId(), movement.getType(),
 				movement.getQuantityChange(), movement.getQuantityAfter(), movement.getUnitCost(), movement.getReason(),
-				movement.getCreatedAt(), delivery == null ? null : new DeliveryDetails(delivery.getCostBeforeVat(),
+				movement.getCreatedBy() == null ? null : movement.getCreatedBy().getFullName(), movement.getCreatedAt(), delivery == null ? null : new DeliveryDetails(delivery.getCostBeforeVat(),
 						delivery.getVatPaid(), delivery.isVatReclaimable()));
 	}
 
