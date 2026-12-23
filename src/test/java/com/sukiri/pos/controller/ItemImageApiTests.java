@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.sukiri.pos.entity.User;
 import com.sukiri.pos.security.CurrentUser;
@@ -15,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.UUID;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
@@ -115,6 +117,17 @@ class ItemImageApiTests extends OrderApiTestBase {
 		upload(admin, picture("gif", 50, 50, BufferedImage.TYPE_INT_RGB)).expect(400);
 		byte[] png = picture("png", 50, 50, BufferedImage.TYPE_INT_RGB);
 		upload(admin, Arrays.copyOf(png, png.length / 2)).expect(400);
+	}
+
+	@Test
+	void refusesAnythingThatIsNotAnUpload() throws Exception {
+		String path = "/api/items/" + kottu.getId() + "/image";
+		send(admin, put(path), Map.of()).expect(415, "REQUEST_NOT_SUPPORTED");
+		MockHttpServletResponse noFile = mvc
+			.perform(multipart(HttpMethod.PUT, path).with(authentication(CurrentUser.authenticationOf(admin))))
+			.andReturn()
+			.getResponse();
+		assertThat(noFile.getStatus()).isEqualTo(400);
 	}
 
 	/** A few bytes that claim 60,000 x 60,000 pixels must not be opened. */

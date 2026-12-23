@@ -31,6 +31,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -250,6 +252,38 @@ class AuthAndUsersApiTests {
 
 		clock.advance(Duration.ofMinutes(5));
 		login(cashier.getUsername(), PASSWORD, "10.0.0.3").expect(200);
+	}
+
+	/** MySQL treats these names as equal, so each would otherwise have its own five attempts. */
+	@Test
+	void lookAlikeUsernamesDoNotGiveMoreAttempts() throws Exception {
+		String name = cashier.getUsername();
+		for (String username : List.of(name, name.toUpperCase(), name, name.toUpperCase(), name)) {
+			login(username, "wrong", "10.0.0.8").expect(401, "BAD_CREDENTIALS");
+		}
+		login(name.toUpperCase(), PASSWORD, "10.0.0.8").expect(429, "TOO_MANY_ATTEMPTS");
+		for (String lookAlike : List.of(name.replace("Nimal", "Nímal"), name.replace("Nimal", "\uFF2Eimal"),
+				name.replace("Nimal", "N\u0131mal"), name.replace("Nimal", "Ni\u200Dmal"))) {
+			login(lookAlike, PASSWORD, "10.0.0.8").expect(401, "BAD_CREDENTIALS");
+		}
+	}
+
+	@Test
+	void lookAlikeUsernamesCannotApprove() {
+		SecurityContextHolder.getContext().setAuthentication(CurrentUser.authenticationOf(cashier));
+
+		assertRefused(new ApprovalRequest(admin.getUsername().replace("Admin", "Ádmin"), PASSWORD),
+				ErrorCode.APPROVAL_REJECTED);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "\"0\"", "\"\"" })
+	void aRoleMustBeNamed(String role) throws Exception {
+		send(json(post("/api/users"),
+				"{\"username\":\"%s\",\"fullName\":\"X\",\"role\":%s,\"password\":\"%s\"}"
+					.formatted("new." + UUID.randomUUID(), role, PASSWORD)),
+				login(admin).token())
+			.expect(400, "VALIDATION_FAILED");
 	}
 
 	@Test

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -178,6 +179,36 @@ class CustomerApiTests {
 		assertThat(search(unique)).isEmpty();
 		Reply all = send(get(CUSTOMERS).param("search", unique).param("includeInactive", "true")).expect(200);
 		assertThat(all.<List<Boolean>>read("$.content[*].active")).containsExactly(false);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\u200B", "\u3164", "\u00AD\u200D", "Nimal\u0007", "Nimal\nPerera", "Nimal\u202Elamin", "..." })
+	void aNameCanBeSeen(String name) throws Exception {
+		Reply refused = create(Map.of("name", name, "phone", "0" + number)).expect(400, "VALIDATION_FAILED");
+		assertThat(refused.<List<String>>read("$.errors[*].field")).containsOnly("name");
+	}
+
+	/** Sinhala needs an invisible joiner inside some letters, as in Sri. */
+	@ParameterizedTest
+	@ValueSource(strings = { "ශ්\u200Dරී පෙරේරා", "முருகன்", "D'Silva & Sons (Pvt) Ltd.", "O’Brien-Perera" })
+	void namesOfEveryLanguageAreFine(String name) throws Exception {
+		assertThat(create(Map.of("name", name, "phone", "0" + number)).expect(201).<String>read("$.name"))
+			.isEqualTo(name);
+	}
+
+	@Test
+	void addressAndNotesHoldNoControlCharacters() throws Exception {
+		for (String field : List.of("address", "notes")) {
+			Reply refused = create(Map.of("name", "Nimal", "phone", "0" + number, field, "Line 1\nLine\u0000 2"))
+				.expect(400, "VALIDATION_FAILED");
+			assertThat(refused.<List<String>>read("$.errors[*].field")).containsOnly(field);
+		}
+	}
+
+	@Test
+	void pagesHaveALimit() throws Exception {
+		send(get(CUSTOMERS).param("page", "2147483647").param("size", "100")).expect(400, "VALIDATION_FAILED");
+		send(get(CUSTOMERS).param("page", "5000").param("size", "100")).expect(200);
 	}
 
 	@ParameterizedTest
