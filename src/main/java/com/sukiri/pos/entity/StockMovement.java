@@ -7,6 +7,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -44,6 +45,11 @@ public class StockMovement {
 
 	private UUID requestKey;
 
+	/** Null only for changes made before logins existed */
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "created_by")
+	private User createdBy;
+
 	private Instant createdAt;
 
 	protected StockMovement() {
@@ -51,7 +57,7 @@ public class StockMovement {
 
 	/** Records a change just made to the ingredient, so its quantity must already be the new one. */
 	public StockMovement(Ingredient ingredient, MovementType type, BigDecimal quantityChange, BigDecimal unitCost,
-			Delivery delivery, String reason, UUID requestKey, Instant createdAt) {
+			Delivery delivery, String reason, UUID requestKey, User createdBy, Instant createdAt) {
 		this.ingredient = ingredient;
 		this.type = type;
 		this.quantityChange = quantityChange;
@@ -60,6 +66,7 @@ public class StockMovement {
 		this.delivery = delivery;
 		this.reason = reason;
 		this.requestKey = requestKey;
+		this.createdBy = createdBy;
 		this.createdAt = createdAt;
 	}
 
@@ -93,6 +100,10 @@ public class StockMovement {
 
 	public String getReason() {
 		return reason;
+	}
+
+	public User getCreatedBy() {
+		return createdBy;
 	}
 
 	public Instant getCreatedAt() {

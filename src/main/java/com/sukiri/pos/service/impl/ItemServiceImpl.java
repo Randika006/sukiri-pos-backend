@@ -5,6 +5,7 @@ import com.sukiri.pos.dto.request.ItemCreateRequest;
 import com.sukiri.pos.dto.request.ItemUpdateRequest;
 import com.sukiri.pos.dto.response.ItemResponse;
 import com.sukiri.pos.dto.response.PageResponse;
+import com.sukiri.pos.entity.AuditAction;
 import com.sukiri.pos.entity.Category;
 import com.sukiri.pos.entity.Item;
 import com.sukiri.pos.exceptions.ApiException;
@@ -15,6 +16,7 @@ import com.sukiri.pos.exceptions.StaleDataException;
 import com.sukiri.pos.repo.CategoryRepository;
 import com.sukiri.pos.repo.ItemRepository;
 import com.sukiri.pos.repo.RecipeLineRepository;
+import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.ItemService;
 import com.sukiri.pos.service.calculation.CostCalculator;
 import java.math.BigDecimal;
@@ -37,10 +39,14 @@ class ItemServiceImpl implements ItemService {
 
 	private final RecipeLineRepository recipeLines;
 
-	ItemServiceImpl(ItemRepository items, CategoryRepository categories, RecipeLineRepository recipeLines) {
+	private final AuditService audit;
+
+	ItemServiceImpl(ItemRepository items, CategoryRepository categories, RecipeLineRepository recipeLines,
+			AuditService audit) {
 		this.items = items;
 		this.categories = categories;
 		this.recipeLines = recipeLines;
+		this.audit = audit;
 	}
 
 	@Override
@@ -61,7 +67,9 @@ class ItemServiceImpl implements ItemService {
 	public ItemResponse create(ItemCreateRequest request) {
 		Item item = new Item();
 		apply(item, NEW, request.name(), request.categoryId(), request.price(), request.description(), true);
-		return toResponse(items.saveAndFlush(item));
+		ItemResponse created = toResponse(items.saveAndFlush(item));
+		audit.record(AuditAction.ITEM_CREATED, created.id(), null, created);
+		return created;
 	}
 
 	@Override
@@ -71,10 +79,13 @@ class ItemServiceImpl implements ItemService {
 		if (request.active() && !item.isActive()) {
 			checkRecipeCanBeUsed(id);
 		}
+		ItemResponse before = toResponse(item);
 		apply(item, id, request.name(), request.categoryId(), request.price(), request.description(),
 				request.active());
 		item.setAvailable(request.available());
-		return toResponse(items.saveAndFlush(item));
+		ItemResponse after = toResponse(items.saveAndFlush(item));
+		audit.record(AuditAction.ITEM_UPDATED, id, before, after);
+		return after;
 	}
 
 	@Override

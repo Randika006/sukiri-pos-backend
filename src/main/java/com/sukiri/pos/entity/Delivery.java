@@ -5,6 +5,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -32,19 +33,24 @@ public class Delivery {
 
 	private LocalDate businessDate;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "created_by")
+	private User createdBy;
+
 	private Instant createdAt;
 
 	protected Delivery() {
 	}
 
 	public Delivery(Ingredient ingredient, BigDecimal quantity, BigDecimal costBeforeVat, BigDecimal vatPaid,
-			boolean vatReclaimable, LocalDate businessDate, Instant createdAt) {
+			boolean vatReclaimable, LocalDate businessDate, User createdBy, Instant createdAt) {
 		this.ingredient = ingredient;
 		this.quantity = quantity;
 		this.costBeforeVat = costBeforeVat;
 		this.vatPaid = vatPaid;
 		this.vatReclaimable = vatReclaimable;
 		this.businessDate = businessDate;
+		this.createdBy = createdBy;
 		this.createdAt = createdAt;
 	}
 
