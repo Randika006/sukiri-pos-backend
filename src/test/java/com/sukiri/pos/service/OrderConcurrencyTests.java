@@ -3,38 +3,51 @@ package com.sukiri.pos.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sukiri.pos.TestUsers;
+import com.sukiri.pos.dto.request.KotSendRequest;
 import com.sukiri.pos.dto.request.OrderCancelRequest;
 import com.sukiri.pos.dto.request.OrderCreateRequest;
 import com.sukiri.pos.dto.request.OrderLineAddRequest;
+import com.sukiri.pos.dto.response.KotResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
 import com.sukiri.pos.entity.Category;
 import com.sukiri.pos.entity.Ingredient;
 import com.sukiri.pos.entity.Item;
+import com.sukiri.pos.entity.OrderStatus;
 import com.sukiri.pos.entity.OrderType;
+import com.sukiri.pos.entity.PrintJobStatus;
+import com.sukiri.pos.entity.Printer;
 import com.sukiri.pos.entity.RecipeLine;
 import com.sukiri.pos.entity.Role;
 import com.sukiri.pos.entity.Unit;
 import com.sukiri.pos.entity.User;
+import com.sukiri.pos.exceptions.InsufficientStockException;
 import com.sukiri.pos.repo.CategoryRepository;
 import com.sukiri.pos.repo.IngredientRepository;
 import com.sukiri.pos.repo.ItemRepository;
 import com.sukiri.pos.repo.RecipeLineRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
+import com.sukiri.pos.service.printing.PrinterClient;
+import com.sukiri.pos.service.printing.PrinterException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -48,8 +61,46 @@ class OrderConcurrencyTests {
 
 	private static final int TILLS = 8;
 
+	/** Keeps what would have been printed, and can be switched off. */
+	static class RecordingPrinter implements PrinterClient {
+
+		private final List<String> printed = new CopyOnWriteArrayList<>();
+
+		private volatile boolean off;
+
+		@Override
+		public void print(Printer printer, String text) throws PrinterException {
+			if (off) {
+				throw new PrinterException("The kitchen printer is off.");
+			}
+			printed.add(text);
+		}
+
+		long printsOf(String text) {
+			return printed.stream().filter(ticket -> ticket.contains(text)).count();
+		}
+
+	}
+
+	@TestConfiguration
+	static class PrinterConfiguration {
+
+		@Bean
+		@Primary
+		RecordingPrinter recordingPrinter() {
+			return new RecordingPrinter();
+		}
+
+	}
+
 	@Autowired
 	private OrderService orders;
+
+	@Autowired
+	private KotService kots;
+
+	@Autowired
+	private RecordingPrinter printer;
 
 	@Autowired
 	private UserRepository users;
@@ -103,7 +154,8 @@ class OrderConcurrencyTests {
 
 	@AfterEach
 	void deactivate() {
-		orders.cancel(orderId, new OrderCancelRequest(null));
+		kots.cancelOrder(orderId, new OrderCancelRequest("Test", null), "test");
+		jdbc.update("UPDATE ingredient SET quantity = 0 WHERE id = ?", ingredient.getId());
 		jdbc.update("UPDATE item SET active = FALSE WHERE id = ?", item.getId());
 		jdbc.update("UPDATE category SET active = FALSE WHERE id = ?", item.getCategory().getId());
 		jdbc.update("UPDATE ingredient SET active = FALSE WHERE id = ?", ingredient.getId());
@@ -127,6 +179,101 @@ class OrderConcurrencyTests {
 		atTheSameTime(() -> orders.addLine(orderId, request));
 
 		assertThat(orders.get(orderId).lines()).hasSize(2);
+	}
+
+	private Long newOrder() {
+		return orders.create(new OrderCreateRequest(UUID.randomUUID(), OrderType.TAKEAWAY, null, null,
+				List.of(new OrderCreateRequest.Line(item.getId(), 1, null))))
+			.id();
+	}
+
+	private void setStock(int quantity) {
+		jdbc.update("UPDATE ingredient SET quantity = ? WHERE id = ?", quantity, ingredient.getId());
+	}
+
+	private BigDecimal stock() {
+		return jdbc.queryForObject("SELECT quantity FROM ingredient WHERE id = ?", BigDecimal.class,
+				ingredient.getId());
+	}
+
+	/** Acceptance scenario 6 */
+	@Test
+	void onlyOneTillGetsTheLastPortion() throws Exception {
+		setStock(1);
+		Long other = newOrder();
+		List<Object> results = new CopyOnWriteArrayList<>();
+		try (ExecutorService tills = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+			List<Callable<Object>> sends = List.of(sending(orderId, results), sending(other, results));
+			tills.invokeAll(sends);
+		}
+
+		assertThat(results).filteredOn(OrderResponse.class::isInstance).hasSize(1);
+		assertThat(results).filteredOn(InsufficientStockException.class::isInstance).hasSize(1);
+		assertThat(stock()).isEqualByComparingTo("0");
+		kots.cancelOrder(other, new OrderCancelRequest("Test", null), "test");
+	}
+
+	private Callable<Object> sending(Long id, List<Object> results) {
+		return () -> {
+			try {
+				return results.add(kots.send(id, new KotSendRequest(UUID.randomUUID())));
+			}
+			catch (InsufficientStockException exception) {
+				return results.add(exception);
+			}
+		};
+	}
+
+	/** KOT-07 and KOT-09 */
+	@Test
+	void pressingSendManyTimesPrintsAndDeductsOnce() throws Exception {
+		setStock(10);
+		KotSendRequest request = new KotSendRequest(UUID.randomUUID());
+		atTheSameTime(() -> kots.send(orderId, request));
+
+		assertThat(stock()).isEqualByComparingTo("9");
+		KotResponse ticket = printedTicket(PrintJobStatus.PRINTED);
+		String number = "KOT: %04d".formatted(ticket.id());
+		assertThat(printer.printsOf(number)).isEqualTo(1);
+
+		kots.reprint(ticket.id());
+		await(() -> printer.printsOf(number) == 2);
+		assertThat(printer.printed.getLast()).contains("*** REPRINT ***");
+		assertThat(stock()).isEqualByComparingTo("9");
+	}
+
+	/** KOT-06 */
+	@Test
+	void aPrinterFailureKeepsTheTicketAndIsNotRepeated() throws Exception {
+		setStock(10);
+		printer.off = true;
+		try {
+			kots.send(orderId, new KotSendRequest(UUID.randomUUID()));
+			KotResponse failed = printedTicket(PrintJobStatus.FAILED);
+			assertThat(failed.lastPrint().error()).isEqualTo("The kitchen printer is off.");
+			assertThat(orders.get(orderId).status()).isEqualTo(OrderStatus.SENT);
+			assertThat(stock()).isEqualByComparingTo("9");
+
+			printer.off = false;
+			kots.reprint(failed.id());
+			assertThat(printedTicket(PrintJobStatus.PRINTED).lastPrint().heading()).isEqualTo("REPRINT");
+			assertThat(printer.printsOf("KOT: %04d".formatted(failed.id()))).isEqualTo(1);
+		}
+		finally {
+			printer.off = false;
+		}
+	}
+
+	private KotResponse printedTicket(PrintJobStatus expected) throws InterruptedException {
+		await(() -> kots.ofOrder(orderId).getFirst().lastPrint().status() == expected);
+		return kots.ofOrder(orderId).getFirst();
+	}
+
+	private static void await(BooleanSupplier condition) throws InterruptedException {
+		for (int i = 0; i < 100 && !condition.getAsBoolean(); i++) {
+			Thread.sleep(50);
+		}
+		assertThat(condition.getAsBoolean()).isTrue();
 	}
 
 	private static void atTheSameTime(Callable<?> action) throws Exception {

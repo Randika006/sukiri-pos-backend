@@ -41,6 +41,9 @@ public class StockMovement {
 	@ManyToOne(fetch = FetchType.LAZY)
 	private Delivery delivery;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	private Kot kot;
+
 	private String reason;
 
 	private UUID requestKey;
@@ -68,6 +71,14 @@ public class StockMovement {
 		this.requestKey = requestKey;
 		this.createdBy = createdBy;
 		this.createdAt = createdAt;
+	}
+
+	/** Stock used by a kitchen ticket. Its quantity must already be taken off the ingredient. */
+	public static StockMovement usedBy(Kot kot, Ingredient ingredient, BigDecimal used, String description) {
+		StockMovement movement = new StockMovement(ingredient, MovementType.KOT_USAGE, used.negate(),
+				ingredient.getAvgUnitCost(), null, description, null, kot.getCreatedBy(), kot.getCreatedAt());
+		movement.kot = kot;
+		return movement;
 	}
 
 	public Long getId() {

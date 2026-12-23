@@ -1,7 +1,6 @@
 package com.sukiri.pos.controller;
 
 import com.sukiri.pos.dto.request.DiscountRequest;
-import com.sukiri.pos.dto.request.OrderCancelRequest;
 import com.sukiri.pos.dto.request.OrderCreateRequest;
 import com.sukiri.pos.dto.request.OrderDetailsRequest;
 import com.sukiri.pos.dto.request.OrderLineAddRequest;
@@ -86,11 +85,6 @@ class OrderController {
 	OrderResponse discountLine(@PathVariable Long id, @PathVariable Long lineId,
 			@Valid @RequestBody DiscountRequest request, HttpServletRequest http) {
 		return service.discountLine(id, lineId, request, http.getRemoteAddr());
-	}
-
-	@PostMapping("/{id}/cancel")
-	OrderResponse cancel(@PathVariable Long id, @Valid @RequestBody OrderCancelRequest request) {
-		return service.cancel(id, request);
 	}
 
 }

@@ -12,6 +12,12 @@ public interface RecipeLineRepository extends JpaRepository<RecipeLine, Long> {
 	@Query("select r from RecipeLine r join fetch r.ingredient g where r.item.id = :itemId order by g.name")
 	List<RecipeLine> findByItem(Long itemId);
 
+	/** What the items are made of, without loading the ingredients, so that they can still be locked first */
+	@Query("""
+			select new com.sukiri.pos.repo.RecipeQuantity(r.item.id, r.ingredient.id, r.quantity)
+			from RecipeLine r where r.item.id in :itemIds""")
+	List<RecipeQuantity> findQuantities(Collection<Long> itemIds);
+
 	@Query("select distinct r.item.id from RecipeLine r where r.item.id in :itemIds")
 	Set<Long> findItemIdsWithRecipe(Collection<Long> itemIds);
 
