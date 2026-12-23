@@ -9,6 +9,8 @@ public class NumberCounter {
 
 	public static final String BILL = "BILL";
 
+	public static final String TAX_INVOICE = "TAX_INVOICE";
+
 	@Id
 	private String name;
 

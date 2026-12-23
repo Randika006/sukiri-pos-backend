@@ -31,6 +31,7 @@ import com.sukiri.pos.repo.OrderRepository;
 import com.sukiri.pos.repo.OrderVoidRepository;
 import com.sukiri.pos.repo.PaymentRepository;
 import com.sukiri.pos.repo.PrintJobRepository;
+import com.sukiri.pos.repo.TaxInvoiceRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
 import com.sukiri.pos.service.ApprovalService;
@@ -64,6 +65,8 @@ class BillingServiceImpl implements BillingService {
 
 	private final OrderVoidRepository voids;
 
+	private final TaxInvoiceRepository taxInvoices;
+
 	private final ShiftDrawer drawer;
 
 	private final OrderPricing pricing;
@@ -87,14 +90,15 @@ class BillingServiceImpl implements BillingService {
 	private final Clock clock;
 
 	BillingServiceImpl(OrderRepository orders, LockedOrders locked, BillRepository bills, PaymentRepository payments,
-			OrderVoidRepository voids, ShiftDrawer drawer, OrderPricing pricing, ApprovalService approvals,
-			AuditService audit, NumberCounterRepository counters, PrintJobRepository printJobs, PrintQueue printQueue,
+			OrderVoidRepository voids, TaxInvoiceRepository taxInvoices, ShiftDrawer drawer, OrderPricing pricing,
+			ApprovalService approvals, AuditService audit, NumberCounterRepository counters, PrintJobRepository printJobs, PrintQueue printQueue,
 			BillLayout layout, SettingsService settings, UserRepository users, Clock clock) {
 		this.orders = orders;
 		this.locked = locked;
 		this.bills = bills;
 		this.payments = payments;
 		this.voids = voids;
+		this.taxInvoices = taxInvoices;
 		this.drawer = drawer;
 		this.pricing = pricing;
 		this.approvals = approvals;
@@ -209,6 +213,10 @@ class BillingServiceImpl implements BillingService {
 		orders.saveAndFlush(order);
 		OrderVoid voided = voids.saveAndFlush(
 				new OrderVoid(order, payment, shift, request.reason(), request.requestKey(), approval, currentUser(), now));
+		taxInvoices.findByOrderId(orderId).ifPresent(invoice -> {
+			invoice.cancel(now);
+			taxInvoices.saveAndFlush(invoice);
+		});
 		audit.record(AuditAction.ORDER_VOIDED, orderId, null, new VoidedOrder(voided.getRefundAmount(),
 				voided.getRefundMethod(), request.reason(), order.getNetSubtotal(), order.getFoodCost()));
 		return OrderMapper.toResponse(order);
