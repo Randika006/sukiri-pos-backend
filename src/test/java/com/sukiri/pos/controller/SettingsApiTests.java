@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
@@ -15,6 +16,7 @@ import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -198,6 +200,63 @@ class SettingsApiTests {
 				VALUES ('Second', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NOW(), NOW(), 0)"""))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasMessageContaining("uk_settings_only_row");
+	}
+
+	private long create(String path, Map<String, ?> body) throws Exception {
+		return ((Number) sendJson(admin, post(path), body).expect(201).read("$.id")).longValue();
+	}
+
+	private long ingredient() throws Exception {
+		return create("/api/ingredients",
+				Map.of("name", "Chicken " + UUID.randomUUID(), "unit", "GRAM", "lowStockLevel", "0"));
+	}
+
+	private Reply deliver(long ingredient) throws Exception {
+		return sendJson(admin, post("/api/ingredients/" + ingredient + "/deliveries"), Map.of("requestKey",
+				UUID.randomUUID(), "quantity", "1000", "costBeforeVat", "1000.00", "vatPaid", "180.00"))
+			.expect(201);
+	}
+
+	/** REC-05 */
+	@Test
+	void marginLeavesOutChargesThatPricesInclude() throws Exception {
+		long category = create("/api/categories", Map.of("name", "Kottu " + UUID.randomUUID(), "sortOrder", 1));
+		long item = create("/api/items",
+				Map.of("name", "Kottu " + UUID.randomUUID(), "categoryId", category, "price", "1298.00"));
+		long chicken = ingredient();
+		deliver(chicken);
+		String recipe = "/api/items/" + item + "/recipe";
+		sendJson(admin, put(recipe),
+				Map.of("version", 0, "lines", List.of(Map.of("ingredientId", chicken, "quantity", "400"))))
+			.expect(200);
+
+		Reply added = send(admin, get(recipe)).expect(200);
+		assertThat(added.<String>read("$.revenue")).isEqualTo("1298.00");
+		assertThat(added.<String>read("$.estimatedProfit")).isEqualTo("898.00");
+
+		// 1298.00 / (1.10 x 1.18) = 1000.00
+		save(Map.of("pricesIncludeServiceCharge", true, "pricesIncludeVat", true)).expect(200);
+		Reply included = send(admin, get(recipe)).expect(200);
+		assertThat(included.<String>read("$.price")).isEqualTo("1298.00");
+		assertThat(included.<String>read("$.revenue")).isEqualTo("1000.00");
+		assertThat(included.<String>read("$.estimatedProfit")).isEqualTo("600.00");
+		assertThat(included.<String>read("$.estimatedMarginPercent")).isEqualTo("60.00");
+
+		// Neither charge applies, so nothing is taken out.
+		save(Map.of("vatRegistered", false, "serviceChargeOnDineIn", false)).expect(200);
+		assertThat(send(admin, get(recipe)).<String>read("$.revenue")).isEqualTo("1298.00");
+	}
+
+	/** STK-11 */
+	@Test
+	void supplierVatIsACostWhenNotVatRegistered() throws Exception {
+		assertThat(deliver(ingredient()).<Boolean>read("$.delivery.vatReclaimable")).isTrue();
+		save(Map.of("vatRegistered", false)).expect(200);
+
+		long chicken = ingredient();
+		assertThat(deliver(chicken).<Boolean>read("$.delivery.vatReclaimable")).isFalse();
+		assertThat(send(admin, get("/api/ingredients/" + chicken)).<String>read("$.averageUnitCost"))
+			.isEqualTo("1.180000");
 	}
 
 }
