@@ -44,11 +44,15 @@ public class PrintJob {
 
 	private String error;
 
-	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	/** Null for a document that is not about one order */
+	@ManyToOne(fetch = FetchType.LAZY)
 	private Order order;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	private Kot kot;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	private CashShift shift;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "created_by")
@@ -61,15 +65,27 @@ public class PrintJob {
 	protected PrintJob() {
 	}
 
-	public PrintJob(Kot kot, String heading, String content, User createdBy, Instant createdAt) {
-		this.printer = Printer.KITCHEN;
-		this.documentType = DocumentType.KOT;
+	private PrintJob(Printer printer, DocumentType documentType, String heading, String content, User createdBy,
+			Instant createdAt) {
+		this.printer = printer;
+		this.documentType = documentType;
 		this.heading = heading;
 		this.content = content;
-		this.order = kot.getOrder();
-		this.kot = kot;
 		this.createdBy = createdBy;
 		this.createdAt = createdAt;
+	}
+
+	public static PrintJob ofKot(Kot kot, String heading, String content, User createdBy, Instant createdAt) {
+		PrintJob job = new PrintJob(Printer.KITCHEN, DocumentType.KOT, heading, content, createdBy, createdAt);
+		job.order = kot.getOrder();
+		job.kot = kot;
+		return job;
+	}
+
+	public static PrintJob ofShift(CashShift shift, String heading, String content, User createdBy, Instant createdAt) {
+		PrintJob job = new PrintJob(Printer.BILL, DocumentType.SHIFT_REPORT, heading, content, createdBy, createdAt);
+		job.shift = shift;
+		return job;
 	}
 
 	public void startSending() {

@@ -43,7 +43,7 @@ import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.KotService;
 import com.sukiri.pos.service.calculation.CostCalculator;
 import com.sukiri.pos.service.printing.KotLayout;
-import com.sukiri.pos.service.printing.PrintJobQueued;
+import com.sukiri.pos.service.printing.PrintQueue;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,7 +56,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,14 +88,14 @@ class KotServiceImpl implements KotService {
 
 	private final AuditService audit;
 
-	private final ApplicationEventPublisher events;
+	private final PrintQueue printQueue;
 
 	private final Clock clock;
 
 	KotServiceImpl(OrderRepository orders, LockedOrders locked, OrderPricing pricing, RecipeLineRepository recipeLines,
 			IngredientRepository ingredients, StockMovementRepository movements, KotRepository kots,
 			PrintJobRepository printJobs, KotLayout layout, UserRepository users, ApprovalService approvals,
-			AuditService audit, ApplicationEventPublisher events, Clock clock) {
+			AuditService audit, PrintQueue printQueue, Clock clock) {
 		this.orders = orders;
 		this.locked = locked;
 		this.pricing = pricing;
@@ -109,7 +108,7 @@ class KotServiceImpl implements KotService {
 		this.users = users;
 		this.approvals = approvals;
 		this.audit = audit;
-		this.events = events;
+		this.printQueue = printQueue;
 		this.clock = clock;
 	}
 
@@ -290,12 +289,9 @@ class KotServiceImpl implements KotService {
 		return kot;
 	}
 
-	/** Saved with the ticket, and sent to the printer only once both are committed. */
 	private PrintJob print(Kot kot, boolean reprint, Instant at) {
-		PrintJob job = printJobs.save(new PrintJob(kot, reprint ? KotLayout.REPRINT : null, layout.render(kot, reprint),
+		return printQueue.add(PrintJob.ofKot(kot, reprint ? PrintQueue.REPRINT : null, layout.render(kot, reprint),
 				currentUser(), at));
-		events.publishEvent(new PrintJobQueued(job.getPrinter()));
-		return job;
 	}
 
 	private OrderResponse save(Order order) {
