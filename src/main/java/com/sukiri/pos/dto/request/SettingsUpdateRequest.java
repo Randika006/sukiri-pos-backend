@@ -1,0 +1,45 @@
+package com.sukiri.pos.dto.request;
+
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+
+/** Rates are percentages from 0 to 100, with up to 2 decimals. */
+public record SettingsUpdateRequest(
+		@NotBlank @Size(max = 100) @Pattern(regexp = RequestText.PRINTABLE,
+				message = RequestText.PRINTABLE_MESSAGE) String businessName,
+		@Size(max = 255) @Pattern(regexp = RequestText.PRINTABLE_LINES,
+				message = RequestText.PRINTABLE_MESSAGE) String address,
+		@Pattern(regexp = PHONE, message = "Enter a Sri Lankan number, such as 011 234 5678 or +94 77 123 4567.") String phone,
+		@Size(max = 255) @Pattern(regexp = RequestText.PRINTABLE_LINES,
+				message = RequestText.PRINTABLE_MESSAGE) String receiptFooter,
+		@Pattern(regexp = RequestText.TIN, message = RequestText.TIN_MESSAGE) String tin,
+		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal serviceChargeRate,
+		@NotNull Boolean serviceChargeOnDineIn,
+		@NotNull Boolean serviceChargeOnTakeaway,
+		@NotNull Boolean vatRegistered,
+		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal vatRate,
+		@NotNull Boolean pricesIncludeServiceCharge,
+		@NotNull Boolean pricesIncludeVat,
+		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal cashierDiscountLimit,
+		@NotNull Boolean ssclRegistered,
+		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal ssclRate,
+		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal ssclLiableShare,
+		@NotNull Long version) {
+
+	private static final String PHONE = "(\\+94|0)([ -]?\\d){9}";
+
+	public SettingsUpdateRequest {
+		businessName = RequestText.trim(businessName);
+		address = RequestText.lines(address);
+		phone = RequestText.trimToNull(phone);
+		receiptFooter = RequestText.lines(receiptFooter);
+		tin = RequestText.trimToNull(tin);
+	}
+
+}
