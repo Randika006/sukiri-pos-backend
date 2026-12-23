@@ -193,6 +193,15 @@ class ShiftApiTests extends OrderApiTestBase {
 		assertThat(closed.<String>read("$.errors[0].field")).isEqualTo("reason");
 	}
 
+	/** Larger ones would not fit the totals, and then the shift could never be closed. */
+	@Test
+	void refusesMoreCashThanAnyDrawerHolds() throws Exception {
+		send(cashier, post("/api/shifts"), Map.of("openingFloat", "100000000")).expect(400, "VALIDATION_FAILED");
+		Reply shift = open(cashier, "10").expect(201);
+		move(shift, "IN", "9999999999.99", "Test").expect(400, "VALIDATION_FAILED");
+		move(shift, "IN", "99999999.99", "Test").expect(200);
+	}
+
 	@Test
 	void everyMovementNeedsAReason() throws Exception {
 		Reply shift = open(cashier, "10").expect(201);

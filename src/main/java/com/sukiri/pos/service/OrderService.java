@@ -11,6 +11,8 @@ import com.sukiri.pos.dto.response.CustomerOrdersResponse;
 import com.sukiri.pos.dto.response.OrderResponse;
 import com.sukiri.pos.dto.response.OrderSummaryResponse;
 import com.sukiri.pos.dto.response.PageResponse;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 
 /** Every change returns the whole order with its new totals. {@code device} limits wrong approval passwords. */
@@ -21,6 +23,9 @@ public interface OrderService {
 	CustomerOrdersResponse ordersOfCustomer(Long customerId, Pageable page);
 
 	OrderResponse get(Long id);
+
+	/** Whether a new order whose answer was lost was saved */
+	Optional<OrderResponse> findByRequestKey(UUID requestKey);
 
 	OrderResponse create(OrderCreateRequest request);
 

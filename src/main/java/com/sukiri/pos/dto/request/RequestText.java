@@ -3,6 +3,11 @@ package com.sukiri.pos.dto.request;
 /** Tidies typed text, so that " Kottu " and "Kottu" are the same name. */
 final class RequestText {
 
+	/** Far more than a drawer holds, and small enough for the totals of a shift to fit their columns */
+	static final String MOST_CASH = "99999999.99";
+
+	static final String MOST_CASH_MESSAGE = "Enter at most Rs. 99,999,999.99.";
+
 	static final String TIN = "\\d{9}";
 
 	static final String TIN_MESSAGE = "A TIN has exactly 9 digits.";
