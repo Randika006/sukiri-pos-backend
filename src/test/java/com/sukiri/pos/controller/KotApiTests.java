@@ -106,6 +106,23 @@ class KotApiTests extends OrderApiTestBase {
 		});
 	}
 
+	/** The kitchen would not know where to bring the food (ORD-10). */
+	@Test
+	void aSentOrderKeepsATable() throws Exception {
+		Reply order = sendToKitchen(create("DINE_IN", line(kottu, 1)).expect(201)).expect(200);
+
+		Reply refused = send(patch(order.path()), Map.of("tableRef", " ")).expect(400, "VALIDATION_FAILED");
+		assertThat(refused.<String>read("$.errors[0].field")).isEqualTo("tableRef");
+		assertThat(read(order.path()).<String>read("$.tableRef")).isEqualTo("5");
+		assertThat(send(patch(order.path()), Map.of("tableRef", "6")).expect(200).<String>read("$.tableRef"))
+			.isEqualTo("6");
+
+		Reply draft = create("DINE_IN", line(kottu, 1)).expect(201);
+		send(patch(draft.path()), Map.of()).expect(200);
+		Reply takeaway = sendToKitchen(create("TAKEAWAY", line(kottu, 1)).expect(201)).expect(200);
+		send(patch(takeaway.path()), Map.of()).expect(200);
+	}
+
 	/** Acceptance scenario 8 */
 	@Test
 	void laterItemsGoOnATicketOfTheirOwn() throws Exception {

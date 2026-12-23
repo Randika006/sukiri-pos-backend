@@ -181,6 +181,18 @@ class ShiftApiTests extends OrderApiTestBase {
 		close(cashier, shift, amount, null).expect(400, "VALIDATION_FAILED");
 	}
 
+	/** Both reasons are on the shift report, and printers show other letters as "?" (SET-03). */
+	@Test
+	void reasonsCanBePrinted() throws Exception {
+		Reply shift = open(cashier, "5000").expect(201);
+		Reply moved = move(shift, "OUT", "100", "ගෑස්").expect(400, "VALIDATION_FAILED");
+		assertThat(moved.<String>read("$.errors[0].field")).isEqualTo("reason");
+
+		close(cashier, shift, "4000", null).expect(200);
+		Reply closed = close(cashier, shift, null, "වැරදි මාරු").expect(400, "VALIDATION_FAILED");
+		assertThat(closed.<String>read("$.errors[0].field")).isEqualTo("reason");
+	}
+
 	@Test
 	void everyMovementNeedsAReason() throws Exception {
 		Reply shift = open(cashier, "10").expect(201);

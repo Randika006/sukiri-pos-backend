@@ -171,6 +171,36 @@ class OrderApiTests extends OrderApiTestBase {
 		send(put(path), discount("PERCENT", "15", "Again", null)).expect(403, "APPROVAL_REQUIRED");
 	}
 
+	/** Lowering an approved discount needs no approval, but it must still show who allowed so much and why (DIS-08). */
+	@Test
+	void aLowerDiscountAboveTheLimitKeepsItsApproval() throws Exception {
+		Reply order = specOrder();
+		for (String path : List.of(order.path() + "/discount", order.linePath(0) + "/discount")) {
+			String discount = path.contains("/lines/") ? "$.lines[0].discount" : "$.discount";
+			send(put(path), discount("PERCENT", "50", "Owner's guest", PASSWORD)).expect(200);
+
+			Reply lower = send(put(path), discount("PERCENT", "45", null, null)).expect(200);
+			assertThat(lower.<String>read(discount + ".value")).isEqualTo("45.00");
+			assertThat(lower.<String>read(discount + ".reason")).isEqualTo("Owner's guest");
+			assertThat(lower.<String>read(discount + ".approvedBy")).isEqualTo("Test Admin");
+			Reply reworded = send(put(path), discount("PERCENT", "40", "Guest of the owner", null)).expect(200);
+			assertThat(reworded.<String>read(discount + ".reason")).isEqualTo("Guest of the owner");
+			assertThat(reworded.<String>read(discount + ".approvedBy")).isEqualTo("Test Admin");
+
+			// Within the limit it is the cashier's own discount.
+			Reply small = send(put(path), discount("PERCENT", "5", null, null)).expect(200);
+			assertThat(small.<Object>read(discount + ".reason")).isNull();
+			assertThat(small.<Object>read(discount + ".approvedBy")).isNull();
+			send(put(path), Map.of()).expect(200);
+		}
+	}
+
+	@Test
+	void showsAmountsInMessagesAsEverywhereElse() throws Exception {
+		Reply refused = send(put(specOrder().path() + "/discount"), discount("AMOUNT", "4000", null, null)).expect(400);
+		assertThat(refused.<String>read("$.errors[0].message")).endsWith("Rs. 3,900.00.");
+	}
+
 	@Test
 	void severalSmallDiscountsCountTogether() throws Exception {
 		Reply order = specOrder();

@@ -21,6 +21,7 @@ import com.sukiri.pos.entity.Item;
 import com.sukiri.pos.entity.Order;
 import com.sukiri.pos.entity.OrderLine;
 import com.sukiri.pos.entity.OrderLineStatus;
+import com.sukiri.pos.entity.OrderStatus;
 import com.sukiri.pos.entity.OrderType;
 import com.sukiri.pos.entity.User;
 import com.sukiri.pos.exceptions.ApiException;
@@ -38,6 +39,7 @@ import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.OrderService;
 import com.sukiri.pos.service.SettingsService;
 import com.sukiri.pos.service.calculation.OrderCalculator;
+import com.sukiri.pos.service.printing.MoneyText;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -143,6 +145,9 @@ class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderResponse updateDetails(Long id, OrderDetailsRequest request) {
 		Order order = locked.open(id);
+		if (order.getStatus() == OrderStatus.SENT && order.getTableRef() != null && request.tableRef() == null) {
+			throw new InvalidFieldException("tableRef", "The kitchen already has this order, so it needs a table.");
+		}
 		setDetails(order, request.tableRef(), request.customerId());
 		return save(order);
 	}
@@ -188,8 +193,9 @@ class OrderServiceImpl implements OrderService {
 		Order order = locked.open(id);
 		BigDecimal linesTotal = order.getGrossSubtotal().subtract(order.getLineDiscountTotal());
 		Object before = OrderMapper.toResponse(order.getDiscount(), order.getOrderDiscountAmount());
+		Discount earlier = order.getDiscount();
 		order.setDiscount(toDiscount(request, linesTotal));
-		pricing.approveDiscount(order, order.getDiscount(), approver);
+		pricing.approveDiscount(order, earlier, order.getDiscount(), approver);
 		OrderResponse saved = save(order);
 		audit.record(AuditAction.DISCOUNT_CHANGED, id, before, saved.discount());
 		return saved;
@@ -204,8 +210,9 @@ class OrderServiceImpl implements OrderService {
 			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "This line was cancelled.");
 		}
 		LineDiscount before = LineDiscount.of(line);
+		Discount earlier = line.getDiscount();
 		line.setDiscount(toDiscount(request, OrderCalculator.grossOf(line.getUnitPrice(), line.getQuantity())));
-		pricing.approveDiscount(order, line.getDiscount(), approver);
+		pricing.approveDiscount(order, earlier, line.getDiscount(), approver);
 		OrderResponse saved = save(order);
 		audit.record(AuditAction.DISCOUNT_CHANGED, id, before, LineDiscount.of(line));
 		return saved;
@@ -266,7 +273,7 @@ class OrderServiceImpl implements OrderService {
 		}
 		if (request.type() == DiscountType.AMOUNT && request.value().compareTo(appliesTo) > 0) {
 			throw new InvalidFieldException("value",
-					"A discount cannot be more than the amount it applies to, Rs. " + appliesTo + ".");
+					"A discount cannot be more than the amount it applies to, " + MoneyText.format(appliesTo) + ".");
 		}
 		return new Discount(request.type(), request.value().setScale(2), request.reason(), currentUser());
 	}
