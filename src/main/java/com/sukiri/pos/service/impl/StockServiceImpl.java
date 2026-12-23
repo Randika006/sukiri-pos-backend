@@ -20,6 +20,7 @@ import com.sukiri.pos.repo.IngredientRepository;
 import com.sukiri.pos.repo.StockMovementRepository;
 import com.sukiri.pos.repo.UserRepository;
 import com.sukiri.pos.security.CurrentUser;
+import com.sukiri.pos.service.SettingsService;
 import com.sukiri.pos.service.StockService;
 import com.sukiri.pos.service.calculation.CostCalculator;
 import java.math.BigDecimal;
@@ -53,14 +54,17 @@ class StockServiceImpl implements StockService {
 
 	private final UserRepository users;
 
+	private final SettingsService settings;
+
 	private final Clock clock;
 
 	StockServiceImpl(IngredientRepository ingredients, DeliveryRepository deliveries, StockMovementRepository movements,
-			UserRepository users, Clock clock) {
+			UserRepository users, SettingsService settings, Clock clock) {
 		this.ingredients = ingredients;
 		this.deliveries = deliveries;
 		this.movements = movements;
 		this.users = users;
+		this.settings = settings;
 		this.clock = clock;
 	}
 
@@ -72,8 +76,9 @@ class StockServiceImpl implements StockService {
 			return StockMapper.toResponse(earlier.get());
 		}
 		BigDecimal quantity = scaled(request.quantity());
-		BigDecimal cost = CostCalculator.deliveryCost(request.costBeforeVat(), request.vatPaid(),
-				request.vatReclaimable());
+		// Only a VAT-registered business can claim VAT back (STK-11).
+		boolean vatReclaimable = request.vatReclaimable() && settings.get().vatRegistered();
+		BigDecimal cost = CostCalculator.deliveryCost(request.costBeforeVat(), request.vatPaid(), vatReclaimable);
 		BigDecimal unitCost = CostCalculator.unitCost(cost, quantity);
 		if (unitCost.compareTo(MAX_UNIT_COST) > 0) {
 			throw new InvalidFieldException("costBeforeVat", "The cost is too high for this quantity.");
@@ -84,7 +89,7 @@ class StockServiceImpl implements StockService {
 		changeQuantity(ingredient, quantity, "quantity");
 		Delivery delivery = deliveries.save(new Delivery(ingredient, quantity,
 				CostCalculator.roundMoney(request.costBeforeVat()), CostCalculator.roundMoney(request.vatPaid()),
-				request.vatReclaimable(), LocalDate.now(clock), currentUser(), clock.instant()));
+				vatReclaimable, LocalDate.now(clock), currentUser(), clock.instant()));
 		return record(ingredient, MovementType.RECEIVED, quantity, unitCost, delivery, null, request.requestKey());
 	}
 

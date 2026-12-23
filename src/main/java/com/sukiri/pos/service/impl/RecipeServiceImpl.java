@@ -3,6 +3,7 @@ package com.sukiri.pos.service.impl;
 import com.sukiri.pos.dto.mapper.MenuMapper;
 import com.sukiri.pos.dto.request.RecipeRequest;
 import com.sukiri.pos.dto.response.RecipeResponse;
+import com.sukiri.pos.dto.response.SettingsResponse;
 import com.sukiri.pos.entity.AuditAction;
 import com.sukiri.pos.entity.Ingredient;
 import com.sukiri.pos.entity.Item;
@@ -15,7 +16,9 @@ import com.sukiri.pos.repo.ItemRepository;
 import com.sukiri.pos.repo.RecipeLineRepository;
 import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.RecipeService;
+import com.sukiri.pos.service.SettingsService;
 import com.sukiri.pos.service.calculation.CostCalculator;
+import com.sukiri.pos.service.calculation.IncludedCharges;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -38,15 +41,18 @@ class RecipeServiceImpl implements RecipeService {
 
 	private final RecipeLineRepository recipeLines;
 
+	private final SettingsService settings;
+
 	private final AuditService audit;
 
 	private final EntityManager entityManager;
 
 	RecipeServiceImpl(ItemRepository items, IngredientRepository ingredients, RecipeLineRepository recipeLines,
-			AuditService audit, EntityManager entityManager) {
+			SettingsService settings, AuditService audit, EntityManager entityManager) {
 		this.items = items;
 		this.ingredients = ingredients;
 		this.recipeLines = recipeLines;
+		this.settings = settings;
 		this.audit = audit;
 		this.entityManager = entityManager;
 	}
@@ -110,6 +116,7 @@ class RecipeServiceImpl implements RecipeService {
 
 	private RecipeResponse toResponse(Item item) {
 		List<RecipeLine> lines = recipeLines.findByItem(item.getId());
+		BigDecimal revenue = revenue(item.getPrice());
 		BigDecimal cost = null;
 		BigDecimal profit = null;
 		BigDecimal margin = null;
@@ -117,11 +124,20 @@ class RecipeServiceImpl implements RecipeService {
 			cost = CostCalculator.roundMoney(lines.stream()
 				.map(line -> line.getQuantity().multiply(line.getIngredient().getAvgUnitCost()))
 				.reduce(BigDecimal.ZERO, BigDecimal::add));
-			profit = item.getPrice().subtract(cost);
-			margin = CostCalculator.marginPercent(item.getPrice(), cost);
+			profit = revenue.subtract(cost);
+			margin = CostCalculator.marginPercent(revenue, cost);
 		}
-		return new RecipeResponse(item.getId(), item.getName(), item.getVersion(), item.getPrice(),
+		return new RecipeResponse(item.getId(), item.getName(), item.getVersion(), item.getPrice(), revenue,
 				lines.stream().map(MenuMapper::toResponse).toList(), cost, profit, margin);
+	}
+
+	/** An estimate for a dine-in sale, because the order type decides whether there is a service charge. */
+	private BigDecimal revenue(BigDecimal price) {
+		SettingsResponse current = settings.get();
+		return IncludedCharges.remove(price,
+				current.pricesIncludeServiceCharge() && current.serviceChargeOnDineIn() ? current.serviceChargeRate()
+						: BigDecimal.ZERO,
+				current.pricesIncludeVat() && current.vatRegistered() ? current.vatRate() : BigDecimal.ZERO);
 	}
 
 }
