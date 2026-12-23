@@ -3,6 +3,7 @@ package com.sukiri.pos.service.impl;
 import com.sukiri.pos.dto.request.ApprovalRequest;
 import com.sukiri.pos.entity.Approval;
 import com.sukiri.pos.entity.ApprovalAction;
+import com.sukiri.pos.entity.Order;
 import com.sukiri.pos.entity.Role;
 import com.sukiri.pos.exceptions.ApiException;
 import com.sukiri.pos.exceptions.ErrorCode;
@@ -53,8 +54,8 @@ class ApprovalServiceImpl implements ApprovalService {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Approval record(ApprovalAction action, Approver approver, String reason) {
-		return approvals.save(new Approval(action, users.getReferenceById(CurrentUser.get().id()),
+	public Approval record(ApprovalAction action, Order order, Approver approver, String reason) {
+		return approvals.save(new Approval(action, order, users.getReferenceById(CurrentUser.get().id()),
 				users.getReferenceById(approver.userId()), reason, clock.instant()));
 	}
 

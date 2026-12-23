@@ -3,9 +3,11 @@ package com.sukiri.pos.controller;
 import com.sukiri.pos.dto.request.CustomerCreateRequest;
 import com.sukiri.pos.dto.request.CustomerUpdateRequest;
 import com.sukiri.pos.dto.request.PageRequestParams;
+import com.sukiri.pos.dto.response.CustomerOrdersResponse;
 import com.sukiri.pos.dto.response.CustomerResponse;
 import com.sukiri.pos.dto.response.PageResponse;
 import com.sukiri.pos.service.CustomerService;
+import com.sukiri.pos.service.OrderService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.http.ResponseEntity;
@@ -25,8 +27,11 @@ class CustomerController {
 
 	private final CustomerService service;
 
-	CustomerController(CustomerService service) {
+	private final OrderService orders;
+
+	CustomerController(CustomerService service, OrderService orders) {
 		this.service = service;
+		this.orders = orders;
 	}
 
 	@GetMapping
@@ -38,6 +43,11 @@ class CustomerController {
 	@GetMapping("/{id}")
 	CustomerResponse get(@PathVariable Long id) {
 		return service.get(id);
+	}
+
+	@GetMapping("/{id}/orders")
+	CustomerOrdersResponse orders(@PathVariable Long id, @Valid PageRequestParams page) {
+		return orders.ordersOfCustomer(id, page.toPageable());
 	}
 
 	@PostMapping

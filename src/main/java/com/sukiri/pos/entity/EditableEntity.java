@@ -35,6 +35,10 @@ public abstract class EditableEntity {
 		return id;
 	}
 
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
 	public long getVersion() {
 		return version;
 	}

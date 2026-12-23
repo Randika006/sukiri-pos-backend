@@ -11,10 +11,13 @@ import java.math.BigDecimal;
 
 /** Rates are percentages from 0 to 100, with up to 2 decimals. */
 public record SettingsUpdateRequest(
-		@NotBlank @Size(max = 100) @Pattern(regexp = LINE, message = PRINTABLE) String businessName,
-		@Size(max = 255) @Pattern(regexp = LINES, message = PRINTABLE) String address,
+		@NotBlank @Size(max = 100) @Pattern(regexp = RequestText.PRINTABLE,
+				message = RequestText.PRINTABLE_MESSAGE) String businessName,
+		@Size(max = 255) @Pattern(regexp = RequestText.PRINTABLE_LINES,
+				message = RequestText.PRINTABLE_MESSAGE) String address,
 		@Pattern(regexp = PHONE, message = "Enter a Sri Lankan number, such as 011 234 5678 or +94 77 123 4567.") String phone,
-		@Size(max = 255) @Pattern(regexp = LINES, message = PRINTABLE) String receiptFooter,
+		@Size(max = 255) @Pattern(regexp = RequestText.PRINTABLE_LINES,
+				message = RequestText.PRINTABLE_MESSAGE) String receiptFooter,
 		@Pattern(regexp = RequestText.TIN, message = RequestText.TIN_MESSAGE) String tin,
 		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal serviceChargeRate,
 		@NotNull Boolean serviceChargeOnDineIn,
@@ -28,13 +31,6 @@ public record SettingsUpdateRequest(
 		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal ssclRate,
 		@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal ssclLiableShare,
 		@NotNull Long version) {
-
-	/** Bills are printed in English, so only characters every receipt printer has are allowed (BILL-10). */
-	private static final String LINE = "[\\x20-\\x7E]*";
-
-	private static final String LINES = "[\\x20-\\x7E\\n]*";
-
-	private static final String PRINTABLE = "Use English letters, numbers and common symbols only.";
 
 	private static final String PHONE = "(\\+94|0)([ -]?\\d){9}";
 
