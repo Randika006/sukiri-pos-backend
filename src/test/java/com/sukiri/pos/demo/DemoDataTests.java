@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Adds only a few days, and rolls them back. */
+/** Adds only a few days, and rolls them back. Other tests leave orders behind, so only what was added is checked. */
 @SpringBootTest(properties = { "app.demo.seed-on-start=false", "app.demo.days=4" })
 @ActiveProfiles({ "demo", "test" })
 @Transactional
@@ -53,20 +53,24 @@ class DemoDataTests {
 
 	@Test
 	void addsPastSalesAndLeavesTodayForTheDemonstration() {
+		LocalDate today = LocalDate.now(clock);
+		long ordersToday = ordersOn(today);
+		long ordersYesterday = ordersOn(today.minusDays(1));
+		long openShifts = reports.dayEnd(today.minusDays(1)).openShifts();
+		long voids = reports.dayEnd(today.minusDays(2)).report().losses().voidedOrders();
 		User admin = users.saveAndFlush(TestUsers.create("Demo Admin", Role.ADMIN));
 		demo.seed(admin, "a-temporary-one");
 		users.flush();
 
-		LocalDate today = LocalDate.now(clock);
-		assertThat(reports.revenue(new RevenueReportRequest(ReportPeriod.DAY, today)).sales().orders()).isZero();
+		assertThat(ordersOn(today)).isEqualTo(ordersToday);
 		DayEndResponse yesterday = reports.dayEnd(today.minusDays(1));
 		RevenueReportResponse report = yesterday.report();
-		assertThat(yesterday.openShifts()).isZero();
-		assertThat(report.sales().orders()).isGreaterThanOrEqualTo(11);
+		assertThat(yesterday.openShifts()).isEqualTo(openShifts);
+		assertThat(report.sales().orders() - ordersYesterday).isGreaterThanOrEqualTo(11);
 		assertThat(report.sales().marginPercent()).isBetween(new BigDecimal("40"), new BigDecimal("75"));
 		assertThat(report.collected().total()).isEqualByComparingTo(
 				report.sales().revenue().add(report.collected().serviceCharge()).add(report.collected().vat()));
-		assertThat(reports.dayEnd(today.minusDays(2)).report().losses().voidedOrders()).isEqualTo(1);
+		assertThat(reports.dayEnd(today.minusDays(2)).report().losses().voidedOrders()).isEqualTo(voids + 1);
 
 		assertThat(ingredients.lowStock()).extracting(LowStockResponse::name)
 			.contains("Prawns", "Eggs")
@@ -78,6 +82,10 @@ class DemoDataTests {
 		assertThat(foodCostOf("Seafood Fried Rice")).isEqualTo("600.00");
 		assertThat(jdbc.queryForObject("SELECT must_change_password FROM users WHERE username = 'nimal'", Boolean.class))
 			.isTrue();
+	}
+
+	private long ordersOn(LocalDate day) {
+		return reports.revenue(new RevenueReportRequest(ReportPeriod.DAY, day)).sales().orders();
 	}
 
 	private String foodCostOf(String dish) {
