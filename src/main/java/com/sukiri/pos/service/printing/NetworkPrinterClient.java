@@ -22,6 +22,10 @@ class NetworkPrinterClient implements PrinterClient {
 
 	private static final byte[] TALL_TEXT = { 0x1B, '!', 0x10 };
 
+	private static final byte[] BOLD_ON = { 0x1B, 'E', 1 };
+
+	private static final byte[] BOLD_OFF = { 0x1B, 'E', 0 };
+
 	private static final byte[] FEED = { '\n', '\n', '\n', '\n' };
 
 	private static final byte[] CUT = { 0x1D, 'V', 'B', 0 };
@@ -102,7 +106,13 @@ class NetworkPrinterClient implements PrinterClient {
 			// Easier to read from a distance, and just as many characters on a line
 			bytes.writeBytes(TALL_TEXT);
 		}
-		bytes.writeBytes(text.getBytes(StandardCharsets.US_ASCII));
+		text.lines().forEach(line -> {
+			// The law wants this title to stand out (TAX-04).
+			boolean bold = line.strip().equals(TaxInvoiceLayout.TITLE);
+			bytes.writeBytes(bold ? BOLD_ON : new byte[0]);
+			bytes.writeBytes((line + "\n").getBytes(StandardCharsets.US_ASCII));
+			bytes.writeBytes(bold ? BOLD_OFF : new byte[0]);
+		});
 		bytes.writeBytes(FEED);
 		bytes.writeBytes(CUT);
 		return bytes.toByteArray();

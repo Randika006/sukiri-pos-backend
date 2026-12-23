@@ -3,10 +3,8 @@ package com.sukiri.pos.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.sukiri.pos.SetClock;
 import com.sukiri.pos.entity.User;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,54 +12,21 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 
 /** Uses a clock that the tests set. It starts at 23:50 in Sri Lanka. Each test is rolled back. */
+@Import(SetClock.Configuration.class)
 class VoidApiTests extends OrderApiTestBase {
 
 	/** 23 December 2026, 23:50 in Sri Lanka */
-	private static final Instant BEFORE_MIDNIGHT = Instant.parse("2026-12-23T18:20:00Z");
-
-	@TestConfiguration
-	static class ClockConfiguration {
-
-		@Bean
-		@Primary
-		SetClock setClock() {
-			return new SetClock();
-		}
-
-	}
-
-	static class SetClock extends Clock {
-
-		private Instant now = BEFORE_MIDNIGHT;
-
-		@Override
-		public Instant instant() {
-			return now;
-		}
-
-		@Override
-		public ZoneId getZone() {
-			return ZoneId.of("Asia/Colombo");
-		}
-
-		@Override
-		public Clock withZone(ZoneId zone) {
-			throw new UnsupportedOperationException();
-		}
-
-	}
+	private static final String BEFORE_MIDNIGHT = "2026-12-23T18:20:00Z";
 
 	@Autowired
 	private SetClock setClock;
 
 	@BeforeEach
 	void prepare() {
-		setClock.now = BEFORE_MIDNIGHT;
+		setClock.set(BEFORE_MIDNIGHT);
 		jdbc.update("UPDATE ingredient SET quantity = 1000, avg_unit_cost = 1 WHERE id = ?", ingredient.getId());
 	}
 
@@ -141,11 +106,11 @@ class VoidApiTests extends OrderApiTestBase {
 		Reply order = paidOrder("CASH");
 		Reply other = paidOrder("CASH");
 
-		setClock.now = Instant.parse("2026-12-23T18:29:59Z");
+		setClock.set("2026-12-23T18:29:59Z");
 		voidOrder(cashier, other, voiding("One second before midnight", PASSWORD)).expect(200);
 
 		// 00:05 on the next day, with a new shift, and as an admin
-		setClock.now = Instant.parse("2026-12-23T18:35:00Z");
+		setClock.set("2026-12-23T18:35:00Z");
 		openShift(admin, "5000");
 		voidOrder(admin, order, voiding("Too late", null)).expect(409, "VOID_WINDOW_CLOSED");
 		voidOrder(cashier, order, voiding("Too late", null)).expect(409, "VOID_WINDOW_CLOSED");
@@ -157,7 +122,7 @@ class VoidApiTests extends OrderApiTestBase {
 	void yesterdaysOrderStays() throws Exception {
 		openShift(cashier, "0");
 		Reply order = paidOrder("CARD");
-		setClock.now = Instant.parse("2026-12-24T06:00:00Z");
+		setClock.set("2026-12-24T06:00:00Z");
 		openShift(admin, "5000");
 		voidOrder(admin, order, voiding("Test", null)).expect(409, "VOID_WINDOW_CLOSED");
 	}

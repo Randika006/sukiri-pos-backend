@@ -23,8 +23,12 @@ class NetworkPrinterClientTests {
 	private static final int READY = 0x12;
 
 	private static NetworkPrinterClient client(int port) {
+		return client(port, "");
+	}
+
+	private static NetworkPrinterClient client(int port, String billHost) {
 		return new NetworkPrinterClient(
-				new PrintingProperties(Mode.NETWORK, "127.0.0.1", "", port, 48, Duration.ofSeconds(2)));
+				new PrintingProperties(Mode.NETWORK, "127.0.0.1", billHost, port, 48, Duration.ofSeconds(2)));
 	}
 
 	/** @param answers the answer to each status question, or none for a printer that never answers */
@@ -57,6 +61,17 @@ class NetworkPrinterClientTests {
 
 			String bytes = new String(received.get(5, TimeUnit.SECONDS), StandardCharsets.ISO_8859_1);
 			assertThat(bytes).contains("\u001b@", "2 x Chicken Kottu\n").endsWith("\u001dVB\0");
+		}
+	}
+
+	@Test
+	void printsTheTaxInvoiceTitleInBold() throws Exception {
+		try (ServerSocket server = printer()) {
+			CompletableFuture<byte[]> received = accept(server, READY, READY);
+			client(server.getLocalPort(), "127.0.0.1").print(Printer.BILL, "  TAX INVOICE\nNot a TAX INVOICE\n");
+
+			assertThat(new String(received.get(5, TimeUnit.SECONDS), StandardCharsets.ISO_8859_1))
+				.contains("\u001bE\1  TAX INVOICE\n\u001bE\0Not a TAX INVOICE\n");
 		}
 	}
 

@@ -83,6 +83,10 @@ public class Payment {
 		return payment;
 	}
 
+	public Order getOrder() {
+		return order;
+	}
+
 	public PaymentMethod getMethod() {
 		return method;
 	}
