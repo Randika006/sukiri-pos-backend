@@ -33,7 +33,9 @@ public class PasswordChecker {
 	/** @return the active user with this username and password, if any */
 	public Optional<User> check(String username, String password, String device) {
 		limiter.begin(username, device);
-		Optional<User> user = users.findByUsername(username);
+		// The database also finds look-alikes, such as "ádmin" for "admin". Each would have attempts of its own.
+		Optional<User> user = users.findByUsername(username)
+			.filter(found -> AttemptLimiter.normalise(found.getUsername()).equals(AttemptLimiter.normalise(username)));
 		// An unknown username takes as long as a wrong password, so the time does not reveal which it was.
 		boolean matches = encoder.matches(password, user.map(User::getPasswordHash).orElse(unusedHash));
 		if (user.isEmpty() || !matches || !user.get().isActive()) {
