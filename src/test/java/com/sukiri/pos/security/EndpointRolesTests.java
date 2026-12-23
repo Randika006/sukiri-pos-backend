@@ -39,7 +39,8 @@ class EndpointRolesTests {
 		assertThat(open).containsExactlyInAnyOrder("POST /api/auth/login", "POST /api/auth/refresh",
 				"POST /api/auth/logout", "GET /api/auth/me", "POST /api/auth/change-password", "GET /api/categories",
 				"GET /api/categories/{id}", "GET /api/items", "GET /api/items/{id}", "GET /api/reports/low-stock",
-				"GET /api/settings");
+				"GET /api/settings", "GET /api/customers", "POST /api/customers", "GET /api/customers/{id}",
+				"PUT /api/customers/{id}");
 	}
 
 	private static boolean isForAdmins(HandlerMethod method) {
