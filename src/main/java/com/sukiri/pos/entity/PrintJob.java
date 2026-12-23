@@ -82,6 +82,12 @@ public class PrintJob {
 		return job;
 	}
 
+	public static PrintJob ofBill(Order order, String heading, String content, User createdBy, Instant createdAt) {
+		PrintJob job = new PrintJob(Printer.BILL, DocumentType.BILL, heading, content, createdBy, createdAt);
+		job.order = order;
+		return job;
+	}
+
 	public static PrintJob ofShift(CashShift shift, String heading, String content, User createdBy, Instant createdAt) {
 		PrintJob job = new PrintJob(Printer.BILL, DocumentType.SHIFT_REPORT, heading, content, createdBy, createdAt);
 		job.shift = shift;
