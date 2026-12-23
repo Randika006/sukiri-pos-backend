@@ -182,7 +182,7 @@ class DemoData implements ApplicationRunner {
 		if (!StringUtils.hasText(firstAdmin.password())) {
 			throw new IllegalStateException("Set BOOTSTRAP_ADMIN_PASSWORD. The sample cashiers start with it too.");
 		}
-		log.info("Adding {} days of sample sales. This takes about a minute.", days);
+		log.info("Adding {} days of sample sales. This can take a minute.", days);
 		User admin = users.findAll().stream().filter(user -> user.getRole() == Role.ADMIN).findFirst().orElseThrow();
 		seed(admin, firstAdmin.password());
 		log.info("The sample data is ready. The cashiers are nimal and kamala. Their first password is the one of admin.");
