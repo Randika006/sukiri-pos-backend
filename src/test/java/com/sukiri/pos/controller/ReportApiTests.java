@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.sukiri.pos.SetClock;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -200,6 +201,20 @@ class ReportApiTests extends OrderApiTestBase {
 				"losses.totalFoodCost", "0.00", "vat.difference", "0.00", "breakdown", List.of(), "items", List.of()));
 		assertThat(report.<Object>read("$.sales.marginPercent")).isNull();
 		assertThat(report.<Object>read("$.sales.averageRevenue")).isNull();
+	}
+
+	/** Acceptance scenario 20 */
+	@Test
+	void reclaimableVatIsNotAStockCost() throws Exception {
+		String value = "SELECT quantity * avg_unit_cost FROM ingredient WHERE id = ?";
+		BigDecimal before = jdbc.queryForObject(value, BigDecimal.class, ingredient.getId());
+		send(admin, post("/api/ingredients/" + ingredient.getId() + "/deliveries"), Map.of("requestKey", UUID.randomUUID(),
+				"quantity", "1000", "costBeforeVat", "10000", "vatPaid", "1800"))
+			.expect(201);
+
+		assertThat(jdbc.queryForObject(value, BigDecimal.class, ingredient.getId()).subtract(before))
+			.isEqualByComparingTo("10000");
+		assertFigures(report("DAY", TODAY), Map.of("vat.reclaimable", "1800.00"));
 	}
 
 	/** REP-13 */

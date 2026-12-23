@@ -50,6 +50,20 @@ class OrderApiTests extends OrderApiTestBase {
 		assertThat(order.<String>read("$.vat")).isEqualTo("216.00");
 	}
 
+	/** Acceptance scenario 19 */
+	@Test
+	void serviceChargeOnTakeawayStartsWithTheNextOrder() throws Exception {
+		Reply earlier = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		setting("service_charge_on_takeaway", true);
+
+		Reply later = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		assertThat(later.<String>read("$.serviceCharge")).isEqualTo("120.00");
+		assertThat(later.<String>read("$.total")).isEqualTo("1557.60");
+		Reply changed = send(put(earlier.linePath(0)), Map.of("quantity", 2)).expect(200);
+		assertThat(changed.<String>read("$.serviceCharge")).isEqualTo("0.00");
+		assertThat(changed.<String>read("$.total")).isEqualTo("2832.00");
+	}
+
 	@Test
 	void keepsTheRatesAndPricesItStartedWith() throws Exception {
 		Reply order = specOrder();
