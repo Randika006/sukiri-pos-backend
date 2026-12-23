@@ -407,7 +407,7 @@ class AuthAndUsersApiTests {
 		SecurityContextHolder.getContext().setAuthentication(CurrentUser.authenticationOf(cashier));
 
 		Approver approver = approvals.check(new ApprovalRequest(admin.getUsername(), PASSWORD), "10.0.0.5");
-		Approval approval = approvals.record(ApprovalAction.VOID_ORDER, approver, "Wrong table");
+		Approval approval = approvals.record(ApprovalAction.VOID_ORDER, null, approver, "Wrong table");
 		entityManager.flush();
 		entityManager.clear();
 

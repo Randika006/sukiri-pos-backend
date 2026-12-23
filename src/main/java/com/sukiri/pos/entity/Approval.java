@@ -34,6 +34,10 @@ public class Approval {
 	@JoinColumn(name = "approved_by")
 	private User approvedBy;
 
+	/** Null only for approvals made before orders existed */
+	@ManyToOne(fetch = FetchType.LAZY)
+	private Order order;
+
 	private String reason;
 
 	private Instant createdAt;
@@ -41,8 +45,10 @@ public class Approval {
 	protected Approval() {
 	}
 
-	public Approval(ApprovalAction action, User requestedBy, User approvedBy, String reason, Instant createdAt) {
+	public Approval(ApprovalAction action, Order order, User requestedBy, User approvedBy, String reason,
+			Instant createdAt) {
 		this.action = action;
+		this.order = order;
 		this.requestedBy = requestedBy;
 		this.approvedBy = approvedBy;
 		this.reason = reason;
