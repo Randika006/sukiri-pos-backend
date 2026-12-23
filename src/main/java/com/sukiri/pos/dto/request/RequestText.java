@@ -14,6 +14,20 @@ final class RequestText {
 
 	static final String PRINTABLE_MESSAGE = "Use English letters, numbers and common symbols only.";
 
+	/**
+	 * A name in any language that can be seen, with at least one letter or digit. Invisible characters could hide or
+	 * reverse it. Only the two joiners that Sinhala and Tamil need are allowed.
+	 */
+	static final String NAME = "(?=.*[\\p{L}\\p{N}])"
+			+ "[^\\p{Cc}\\p{Zl}\\p{Zp}\\p{Cs}\\u115F\\u1160\\u3164\\uFFA0[\\p{Cf}&&[^\\u200C\\u200D]]]*";
+
+	static final String NAME_MESSAGE = "Use letters, numbers and common symbols only.";
+
+	/** Text of several lines, without other control characters */
+	static final String LINES = "[\\P{Cc}\\n\\t]*";
+
+	static final String LINES_MESSAGE = "Remove the characters that cannot be shown.";
+
 	private RequestText() {
 	}
 
