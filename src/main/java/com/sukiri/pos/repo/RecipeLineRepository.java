@@ -21,6 +21,12 @@ public interface RecipeLineRepository extends JpaRepository<RecipeLine, Long> {
 	@Query("select distinct r.item.id from RecipeLine r where r.item.id in :itemIds")
 	Set<Long> findItemIdsWithRecipe(Collection<Long> itemIds);
 
+	/** Those that cannot be made even once from what is in stock */
+	@Query("""
+			select distinct r.item.id from RecipeLine r
+			where r.item.id in :itemIds and r.ingredient.quantity < r.quantity""")
+	Set<Long> findItemIdsOutOfStock(Collection<Long> itemIds);
+
 	/** Names of active items made with the ingredient */
 	@Query("""
 			select i.name from RecipeLine r join r.item i
