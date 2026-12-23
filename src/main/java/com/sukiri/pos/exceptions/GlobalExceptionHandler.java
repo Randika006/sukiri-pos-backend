@@ -3,8 +3,10 @@ package com.sukiri.pos.exceptions;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -35,8 +37,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler
 	ResponseEntity<Object> handleStale(OptimisticLockingFailureException exception) {
-		return respond(problem(ErrorCode.STALE_DATA,
-				"Someone else changed this record. Reload it and make your change again."));
+		return respond(problem(ErrorCode.STALE_DATA, StaleDataException.MESSAGE));
+	}
+
+	/** Services check for duplicates first, so this happens only when two requests arrive together. */
+	@ExceptionHandler
+	ResponseEntity<Object> handleIntegrity(DataIntegrityViolationException exception) {
+		if (exception.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
+				&& violation.getKind() == ConstraintKind.UNIQUE) {
+			return respond(problem(ErrorCode.CONCURRENT_UPDATE,
+					"Someone else saved the same thing at the same moment. Please try again."));
+		}
+		return respond(internal(exception));
 	}
 
 	@ExceptionHandler
