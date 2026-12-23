@@ -1,7 +1,6 @@
 package com.sukiri.pos.service;
 
 import com.sukiri.pos.dto.request.DiscountRequest;
-import com.sukiri.pos.dto.request.OrderCancelRequest;
 import com.sukiri.pos.dto.request.OrderCreateRequest;
 import com.sukiri.pos.dto.request.OrderDetailsRequest;
 import com.sukiri.pos.dto.request.OrderLineAddRequest;
@@ -36,8 +35,5 @@ public interface OrderService {
 	OrderResponse discountOrder(Long id, DiscountRequest request, String device);
 
 	OrderResponse discountLine(Long id, Long lineId, DiscountRequest request, String device);
-
-	/** Cancels an order that has not been sent to the kitchen. */
-	OrderResponse cancel(Long id, OrderCancelRequest request);
 
 }

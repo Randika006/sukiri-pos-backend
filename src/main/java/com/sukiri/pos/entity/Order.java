@@ -80,6 +80,9 @@ public class Order extends EditableEntity {
 
 	private BigDecimal grossSales;
 
+	/** Of the lines sent and not cancelled. Never shown to cashiers. */
+	private BigDecimal foodCost = BigDecimal.ZERO;
+
 	/** Rises whenever lines or discounts change, so a bill can tell that it is out of date */
 	private int revision;
 
@@ -142,6 +145,21 @@ public class Order extends EditableEntity {
 		total = result.total();
 		grossSales = result.grossSales();
 		revision++;
+	}
+
+	public List<OrderLine> linesWith(OrderLineStatus wanted) {
+		return lines.stream().filter(line -> line.getStatus() == wanted).toList();
+	}
+
+	public void markSent() {
+		status = OrderStatus.SENT;
+	}
+
+	/** Call after lines were sent or cancelled. */
+	public void updateFoodCost() {
+		foodCost = linesWith(OrderLineStatus.SENT).stream()
+			.map(OrderLine::getFoodCost)
+			.reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
 	public void cancel(String reason, User by, Instant at) {

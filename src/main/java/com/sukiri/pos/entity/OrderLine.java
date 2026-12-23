@@ -10,6 +10,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -54,6 +56,21 @@ public class OrderLine {
 	/** The line's share of the order's net subtotal (DIS-09) */
 	private BigDecimal netAmount = BigDecimal.ZERO;
 
+	/** Fixed when the line is sent, so later cost changes do not alter past profit (STK-08). Null before that. */
+	private BigDecimal foodCost;
+
+	private Instant sentAt;
+
+	private Instant cancelledAt;
+
+	/** The day its food cost counts as a loss (REP-07) */
+	private LocalDate cancelledBusinessDate;
+
+	private String cancelReason;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	private Approval cancelApproval;
+
 	protected OrderLine() {
 	}
 
@@ -65,6 +82,21 @@ public class OrderLine {
 		this.quantity = quantity;
 		this.notes = notes;
 		this.requestKey = requestKey;
+	}
+
+	public void send(BigDecimal foodCost, Instant at) {
+		status = OrderLineStatus.SENT;
+		this.foodCost = foodCost;
+		sentAt = at;
+	}
+
+	/** Keeps the food cost, because the food has normally been prepared (STK-09). */
+	public void cancel(String reason, Approval approval, Instant at, LocalDate businessDate) {
+		status = OrderLineStatus.CANCELLED;
+		cancelReason = reason;
+		cancelApproval = approval;
+		cancelledAt = at;
+		cancelledBusinessDate = businessDate;
 	}
 
 	void setAmounts(BigDecimal discountAmount, BigDecimal lineTotal, BigDecimal netAmount) {
@@ -127,6 +159,10 @@ public class OrderLine {
 
 	public BigDecimal getLineTotal() {
 		return lineTotal;
+	}
+
+	public BigDecimal getFoodCost() {
+		return foodCost;
 	}
 
 	public BigDecimal getNetAmount() {
