@@ -355,7 +355,7 @@ class DemoData implements ApplicationRunner {
 		BigDecimal total = order.total();
 		boolean cash = method == PaymentMethod.CASH;
 		return billing.pay(id, new PaymentRequest(UUID.randomUUID(), method, total, cash ? nextHundred(total) : null,
-				cash ? null : "SLIP " + (1000 + random.nextInt(9000))));
+				cash ? null : "SLIP " + (1000 + random.nextInt(9000)), false));
 	}
 
 	/** One to three different dishes, the popular ones more often */
@@ -397,7 +397,8 @@ class DemoData implements ApplicationRunner {
 		order = kots.cancelLine(order.id(), order.lines().getFirst().id(),
 				new LineCancelRequest("Customer changed their mind", null), DEVICE);
 		at(cashier, day, LocalTime.of(22, 35));
-		billing.pay(order.id(), new PaymentRequest(UUID.randomUUID(), PaymentMethod.CARD, order.total(), null, "SLIP 0001"));
+		billing.pay(order.id(), new PaymentRequest(UUID.randomUUID(), PaymentMethod.CARD, order.total(), null, "SLIP 0001",
+				false));
 		closeShift(shift.id(), BigDecimal.ZERO);
 		at(admin, day, LocalTime.of(22, 40));
 		ShiftResponse adminShift = shifts.open(new ShiftOpenRequest(BigDecimal.ZERO));
