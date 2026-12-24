@@ -58,6 +58,7 @@ class DemoDataTests {
 		long ordersYesterday = ordersOn(today.minusDays(1));
 		long openShifts = reports.dayEnd(today.minusDays(1)).openShifts();
 		long voids = reports.dayEnd(today.minusDays(2)).report().losses().voidedOrders();
+		int photosBefore = itemsWithPhoto();
 		User admin = users.saveAndFlush(TestUsers.create("Demo Admin", Role.ADMIN));
 		demo.seed(admin, "a-temporary-one");
 		users.flush();
@@ -80,12 +81,18 @@ class DemoDataTests {
 			.doesNotContain("Chicken", "Basmati rice", "Water bottles");
 		assertThat(foodCostOf("Chicken Kottu")).isEqualTo("450.00");
 		assertThat(foodCostOf("Seafood Fried Rice")).isEqualTo("600.00");
+		assertThat(itemsWithPhoto() - photosBefore).isEqualTo(DemoMenu.DISHES.size());
 		assertThat(jdbc.queryForObject("SELECT must_change_password FROM users WHERE username = 'nimal'", Boolean.class))
 			.isTrue();
 	}
 
 	private long ordersOn(LocalDate day) {
 		return reports.revenue(new RevenueReportRequest(ReportPeriod.DAY, day)).sales().orders();
+	}
+
+	private int itemsWithPhoto() {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM item i JOIN item_image p ON p.id = i.image_id WHERE i.active",
+				Integer.class);
 	}
 
 	private String foodCostOf(String dish) {

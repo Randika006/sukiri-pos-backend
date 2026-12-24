@@ -43,6 +43,7 @@ import com.sukiri.pos.service.BillingService;
 import com.sukiri.pos.service.CategoryService;
 import com.sukiri.pos.service.CustomerService;
 import com.sukiri.pos.service.IngredientService;
+import com.sukiri.pos.service.ItemImageService;
 import com.sukiri.pos.service.ItemService;
 import com.sukiri.pos.service.KotService;
 import com.sukiri.pos.service.OrderService;
@@ -52,6 +53,8 @@ import com.sukiri.pos.service.ShiftService;
 import com.sukiri.pos.service.StockService;
 import com.sukiri.pos.service.TaxInvoiceService;
 import com.sukiri.pos.service.UserService;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -60,6 +63,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -69,6 +73,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -116,6 +121,8 @@ class DemoData implements ApplicationRunner {
 
 	private final ItemService itemService;
 
+	private final ItemImageService photos;
+
 	private final RecipeService recipes;
 
 	private final CustomerService customers;
@@ -145,9 +152,9 @@ class DemoData implements ApplicationRunner {
 	DemoData(DemoClock clock, AppProperties properties, PrintingProperties printing,
 			@Value("${app.demo.seed-on-start}") boolean seedOnStart, @Value("${app.demo.days}") int days,
 			UserRepository users, ItemRepository items, UserService userService, CategoryService categories,
-			IngredientService ingredients, StockService stock, ItemService itemService, RecipeService recipes,
-			CustomerService customers, SettingsService settings, ShiftService shifts, OrderService orders, KotService kots,
-			BillingService billing, TaxInvoiceService taxInvoices) {
+			IngredientService ingredients, StockService stock, ItemService itemService, ItemImageService photos,
+			RecipeService recipes, CustomerService customers, SettingsService settings, ShiftService shifts,
+			OrderService orders, KotService kots, BillingService billing, TaxInvoiceService taxInvoices) {
 		this.clock = clock;
 		this.firstAdmin = properties.bootstrapAdmin();
 		this.printing = printing;
@@ -160,6 +167,7 @@ class DemoData implements ApplicationRunner {
 		this.ingredients = ingredients;
 		this.stock = stock;
 		this.itemService = itemService;
+		this.photos = photos;
 		this.recipes = recipes;
 		this.customers = customers;
 		this.settings = settings;
@@ -261,6 +269,18 @@ class DemoData implements ApplicationRunner {
 						.map(line -> new RecipeRequest.Line(ingredientIds.get(line.getKey()),
 								BigDecimal.valueOf(line.getValue())))
 						.toList()));
+			photos.replace(item.id(), photoOf(dish));
+		}
+	}
+
+	/** Generated pictures, so nobody else's photos are used. "Egg Roll" is in egg-roll.jpg. */
+	private static byte[] photoOf(Dish dish) {
+		String file = dish.name().toLowerCase(Locale.ROOT).replace(' ', '-') + ".jpg";
+		try {
+			return new ClassPathResource("demo/photos/" + file).getContentAsByteArray();
+		}
+		catch (IOException exception) {
+			throw new UncheckedIOException(exception);
 		}
 	}
 
