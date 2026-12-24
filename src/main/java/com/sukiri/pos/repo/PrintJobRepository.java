@@ -14,6 +14,8 @@ public interface PrintJobRepository extends JpaRepository<PrintJob, Long> {
 
 	List<PrintJob> findByPrinterAndStatus(Printer printer, PrintJobStatus status);
 
+	boolean existsByStatusIn(List<PrintJobStatus> statuses);
+
 	PrintJob findFirstByKotIdOrderByIdDesc(Long kotId);
 
 	/** @return null when no such document was printed for the order */

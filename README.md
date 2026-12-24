@@ -36,6 +36,7 @@ Tests use the separate `sukiri_pos_test` database on real MySQL.
 |---|---|
 | `dev` | Local development |
 | `dev,demo` | Demonstrations, with sample data in a database of its own. See `docs/demo-guide.md`. |
+| `dev,demo,virtual-printer` | The same, with tickets sent to the virtual printers. Start those in the frontend with `npm run printer`. |
 | `test` | Automated tests |
 | `prod` | The hotel server. Every setting comes from environment variables. |
 

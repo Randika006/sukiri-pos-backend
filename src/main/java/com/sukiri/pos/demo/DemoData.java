@@ -1,7 +1,6 @@
 package com.sukiri.pos.demo;
 
 import com.sukiri.pos.config.AppProperties;
-import com.sukiri.pos.config.PrintingProperties;
 import com.sukiri.pos.demo.DemoMenu.Dish;
 import com.sukiri.pos.demo.DemoMenu.Stock;
 import com.sukiri.pos.dto.request.AdjustmentRequest;
@@ -101,7 +100,7 @@ class DemoData implements ApplicationRunner {
 
 	private final AppProperties.BootstrapAdmin firstAdmin;
 
-	private final PrintingProperties printing;
+	private final DemoPrinterClient printers;
 
 	private final boolean seedOnStart;
 
@@ -149,7 +148,7 @@ class DemoData implements ApplicationRunner {
 
 	private CustomerResponse company;
 
-	DemoData(DemoClock clock, AppProperties properties, PrintingProperties printing,
+	DemoData(DemoClock clock, AppProperties properties, DemoPrinterClient printers,
 			@Value("${app.demo.seed-on-start}") boolean seedOnStart, @Value("${app.demo.days}") int days,
 			UserRepository users, ItemRepository items, UserService userService, CategoryService categories,
 			IngredientService ingredients, StockService stock, ItemService itemService, ItemImageService photos,
@@ -157,7 +156,7 @@ class DemoData implements ApplicationRunner {
 			OrderService orders, KotService kots, BillingService billing, TaxInvoiceService taxInvoices) {
 		this.clock = clock;
 		this.firstAdmin = properties.bootstrapAdmin();
-		this.printing = printing;
+		this.printers = printers;
 		this.seedOnStart = seedOnStart;
 		this.days = days;
 		this.users = users;
@@ -183,16 +182,12 @@ class DemoData implements ApplicationRunner {
 		if (!seedOnStart || items.count() > 0) {
 			return;
 		}
-		if (printing.mode() == PrintingProperties.Mode.NETWORK) {
-			throw new IllegalStateException(
-					"Adding sample sales would print hundreds of tickets. Start once without PRINTER_MODE=NETWORK.");
-		}
 		if (!StringUtils.hasText(firstAdmin.password())) {
 			throw new IllegalStateException("Set BOOTSTRAP_ADMIN_PASSWORD. The sample cashiers start with it too.");
 		}
 		log.info("Adding {} days of sample sales. This can take a minute.", days);
 		User admin = users.findAll().stream().filter(user -> user.getRole() == Role.ADMIN).findFirst().orElseThrow();
-		seed(admin, firstAdmin.password());
+		printers.discardWhile(() -> seed(admin, firstAdmin.password()));
 		log.info("The sample data is ready. The cashiers are nimal and kamala. Their first password is the one of admin.");
 	}
 
