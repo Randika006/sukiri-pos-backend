@@ -1,6 +1,7 @@
 package com.sukiri.pos.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sukiri.pos.TestUsers;
 import com.sukiri.pos.dto.request.KotSendRequest;
@@ -285,13 +286,44 @@ class OrderConcurrencyTests {
 		kots.send(orderId, new KotSendRequest(UUID.randomUUID()));
 		Long shift = shifts.open(new ShiftOpenRequest(BigDecimal.ZERO)).id();
 		BigDecimal total = orders.get(orderId).total();
-		PaymentRequest request = new PaymentRequest(UUID.randomUUID(), PaymentMethod.CASH, total, total, null);
+		PaymentRequest request = new PaymentRequest(UUID.randomUUID(), PaymentMethod.CASH, total, total, null, false);
 		atTheSameTime(() -> billing.pay(orderId, request));
 
 		Long number = billing.ofOrder(orderId).orElseThrow().number();
 		await(() -> printer.printsOf("Bill: %06d".formatted(number)) == 1);
 		ShiftResponse closed = shifts.close(shift, new ShiftCloseRequest(total, null));
 		assertThat(closed.status()).isEqualTo(ShiftStatus.CLOSED);
+	}
+
+	/** PAY-10 */
+	@Test
+	void aTakeawayIsPaidAndSentOnceWhenPressedManyTimes() throws Exception {
+		setStock(10);
+		Long shift = shifts.open(new ShiftOpenRequest(BigDecimal.ZERO)).id();
+		BigDecimal total = orders.get(orderId).total();
+		PaymentRequest request = new PaymentRequest(UUID.randomUUID(), PaymentMethod.CASH, total, total, null, true);
+		atTheSameTime(() -> billing.pay(orderId, request));
+
+		assertThat(orders.get(orderId).status()).isEqualTo(OrderStatus.PAID);
+		assertThat(stock()).isEqualByComparingTo("9");
+		KotResponse ticket = printedTicket(PrintJobStatus.PRINTED);
+		assertThat(printer.printsOf("KOT: %04d".formatted(ticket.id()))).isEqualTo(1);
+		Long number = billing.ofOrder(orderId).orElseThrow().number();
+		await(() -> printer.printsOf("Bill: %06d".formatted(number)) == 1);
+		shifts.close(shift, new ShiftCloseRequest(total, null));
+	}
+
+	/** Nothing is rolled back by the test itself, so this proves that the service undoes the ticket and the stock. */
+	@Test
+	void aRefusedPaymentAlsoUndoesTheTicket() {
+		setStock(10);
+		BigDecimal total = orders.get(orderId).total();
+		PaymentRequest request = new PaymentRequest(UUID.randomUUID(), PaymentMethod.CASH, total, total, null, true);
+
+		assertThatThrownBy(() -> billing.pay(orderId, request)).hasMessageContaining("Open a shift");
+		assertThat(stock()).isEqualByComparingTo("10");
+		assertThat(kots.ofOrder(orderId)).isEmpty();
+		assertThat(orders.get(orderId).status()).isEqualTo(OrderStatus.DRAFT);
 	}
 
 	private KotResponse printedTicket(PrintJobStatus expected) throws InterruptedException {
