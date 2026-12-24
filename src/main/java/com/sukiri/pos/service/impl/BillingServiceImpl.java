@@ -2,6 +2,7 @@ package com.sukiri.pos.service.impl;
 
 import com.sukiri.pos.dto.mapper.BillMapper;
 import com.sukiri.pos.dto.mapper.OrderMapper;
+import com.sukiri.pos.dto.request.KotSendRequest;
 import com.sukiri.pos.dto.request.OrderVoidRequest;
 import com.sukiri.pos.dto.request.PaymentRequest;
 import com.sukiri.pos.dto.response.BillPreviewResponse;
@@ -17,6 +18,7 @@ import com.sukiri.pos.entity.NumberCounter;
 import com.sukiri.pos.entity.Order;
 import com.sukiri.pos.entity.OrderLineStatus;
 import com.sukiri.pos.entity.OrderStatus;
+import com.sukiri.pos.entity.OrderType;
 import com.sukiri.pos.entity.OrderVoid;
 import com.sukiri.pos.entity.Payment;
 import com.sukiri.pos.entity.PaymentMethod;
@@ -39,6 +41,7 @@ import com.sukiri.pos.service.ApprovalService;
 import com.sukiri.pos.service.ApprovalService.Approver;
 import com.sukiri.pos.service.AuditService;
 import com.sukiri.pos.service.BillingService;
+import com.sukiri.pos.service.KotService;
 import com.sukiri.pos.service.SettingsService;
 import com.sukiri.pos.service.printing.BillHeading;
 import com.sukiri.pos.service.printing.BillLayout;
@@ -51,7 +54,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Locks the order first, then the shift, then the bill counter. */
+/** Locks the order first, then ingredients if it also sends the order, then the shift, then the bill counter. */
 @Service
 @Transactional
 class BillingServiceImpl implements BillingService {
@@ -59,6 +62,8 @@ class BillingServiceImpl implements BillingService {
 	private final OrderRepository orders;
 
 	private final LockedOrders locked;
+
+	private final KotService kots;
 
 	private final BillRepository bills;
 
@@ -90,12 +95,13 @@ class BillingServiceImpl implements BillingService {
 
 	private final Clock clock;
 
-	BillingServiceImpl(OrderRepository orders, LockedOrders locked, BillRepository bills, PaymentRepository payments,
+	BillingServiceImpl(OrderRepository orders, LockedOrders locked, KotService kots, BillRepository bills, PaymentRepository payments,
 			OrderVoidRepository voids, TaxInvoiceRepository taxInvoices, ShiftDrawer drawer, OrderPricing pricing,
 			ApprovalService approvals, AuditService audit, NumberCounterRepository counters, PrintJobRepository printJobs, PrintQueue printQueue,
 			BillLayout layout, SettingsService settings, UserRepository users, Clock clock) {
 		this.orders = orders;
 		this.locked = locked;
+		this.kots = kots;
 		this.bills = bills;
 		this.payments = payments;
 		this.voids = voids;
@@ -158,7 +164,15 @@ class BillingServiceImpl implements BillingService {
 			throw new ApiException(ErrorCode.INVALID_ORDER_STATUS, "This order is already paid.");
 		}
 		LockedOrders.checkOpen(order);
-		checkComplete(order);
+		if (request.sendToKitchen()) {
+			if (order.getOrderType() != OrderType.TAKEAWAY) {
+				throw new ApiException(ErrorCode.INVALID_ORDER_STATUS,
+						"Only a takeaway order can be paid before the kitchen has it. Send this order first.");
+			}
+		}
+		else {
+			checkComplete(order);
+		}
 		if (order.getTotal().compareTo(request.expectedTotal()) != 0) {
 			throw new ApiException(ErrorCode.TOTAL_CHANGED,
 					"The order was changed on another till. Check the new total, then take the payment.");
@@ -170,6 +184,13 @@ class BillingServiceImpl implements BillingService {
 			if (request.cashReceived().compareTo(order.getTotal()) < 0) {
 				throw new InvalidFieldException("cashReceived", "This is less than the total.");
 			}
+		}
+		if (request.sendToKitchen()) {
+			// Any failure from here on also undoes the ticket and its stock, because it is one transaction.
+			if (!order.linesWith(OrderLineStatus.PENDING).isEmpty()) {
+				kots.send(orderId, new KotSendRequest(request.requestKey()));
+			}
+			checkComplete(order);
 		}
 		CashShift shift = drawer.lockOpenShift("take a payment");
 

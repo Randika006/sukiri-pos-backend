@@ -239,6 +239,69 @@ class BillingApiTests extends OrderApiTestBase {
 		assertThat(read(order.path()).<String>read("$.status")).isEqualTo("SENT");
 	}
 
+	private static Map<String, Object> andSend(Map<String, Object> payment) {
+		Map<String, Object> both = new HashMap<>(payment);
+		both.put("sendToKitchen", true);
+		return both;
+	}
+
+	/** Acceptance scenario 27, PAY-10. 2 × 1,200 + 18% VAT, without service charge */
+	@Test
+	void aTakeawayCanBePaidAndSentTogether() throws Exception {
+		openShift("0");
+		Reply order = create("TAKEAWAY", line(kottu, 2)).expect(201);
+		Map<String, Object> payment = andSend(cash("2832.00", "3000"));
+
+		Reply paid = pay(order, payment).expect(200);
+		assertThat(paid.<String>read("$.status")).isEqualTo("PAID");
+		assertThat(paid.<String>read("$.lines[0].status")).isEqualTo("SENT");
+		assertThat(stock()).isEqualTo("980");
+		assertThat(jdbc.queryForObject("SELECT food_cost FROM orders WHERE id = ?", BigDecimal.class,
+				order.<Integer>read("$.id")))
+			.isEqualByComparingTo("20");
+		pay(order, payment).expect(200);
+		assertThat(stock()).isEqualTo("980");
+		assertThat(read(order.path() + "/kots").<Integer>read("$.length()")).isEqualTo(1);
+		assertThat(read(order.path() + "/bill").<String>read("$.payment.changeGiven")).isEqualTo("168.00");
+	}
+
+	@Test
+	void payingAndSendingAddsOnlyWhatTheKitchenDoesNotHave() throws Exception {
+		openShift("0");
+		Reply order = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		sendToKitchen(order);
+		Reply more = send(post(order.path() + "/lines"),
+				Map.of("requestKey", UUID.randomUUID(), "itemId", rice.getId(), "quantity", 1))
+			.expect(200);
+		pay(order, andSend(cash(more.read("$.total"), "9000"))).expect(200);
+
+		Reply tickets = read(order.path() + "/kots");
+		assertThat(tickets.<Integer>read("$.length()")).isEqualTo(2);
+		assertThat(tickets.<String>read("$[1].type")).isEqualTo("ADDITIONAL");
+		assertThat(stock()).isEqualTo("980");
+
+		// Another till may have sent it meanwhile.
+		Reply sent = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		sendToKitchen(sent);
+		pay(sent, andSend(cash(sent.read("$.total"), "9000"))).expect(200);
+		assertThat(read(sent.path() + "/kots").<Integer>read("$.length()")).isEqualTo(1);
+	}
+
+	/** Acceptance scenario 27 */
+	@Test
+	void refusesToPayAndSendWhatCannotBeMade() throws Exception {
+		openShift("0");
+		Reply dineIn = create("DINE_IN", line(kottu, 1)).expect(201);
+		pay(dineIn, andSend(cash(dineIn.read("$.total"), "9000"))).expect(409, "INVALID_ORDER_STATUS");
+
+		Reply order = create("TAKEAWAY", line(kottu, 1)).expect(201);
+		pay(order, andSend(cash("1.00", "9000"))).expect(409, "TOTAL_CHANGED");
+		pay(order, andSend(cash(order.read("$.total"), "1"))).expect(400, "VALIDATION_FAILED");
+		assertThat(stock()).isEqualTo("1000");
+		jdbc.update("UPDATE ingredient SET quantity = 5 WHERE id = ?", ingredient.getId());
+		pay(order, andSend(cash(order.read("$.total"), "9000"))).expect(409, "INSUFFICIENT_STOCK");
+	}
+
 	@Test
 	void aFreeOrderCanBeClosed() throws Exception {
 		openShift("0");

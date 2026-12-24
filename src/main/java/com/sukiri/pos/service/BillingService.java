@@ -18,7 +18,10 @@ public interface BillingService {
 	/** Prints the bill as it is now, marked unpaid, revised, paid, copy or void. */
 	BillResponse print(Long orderId);
 
-	/** Takes the whole amount, closes the order to changes and prints the paid bill. Stock does not change (STK-02). */
+	/**
+	 * Takes the whole amount, closes the order to changes and prints the paid bill. Stock does not change (STK-02),
+	 * unless the request also sends a takeaway order to the kitchen. Then both happen, or neither (PAY-10).
+	 */
 	OrderResponse pay(Long orderId, PaymentRequest request);
 
 	/**
